@@ -65,7 +65,8 @@
   
   <script lang="ts">
   import { defineComponent, ref } from 'vue';
-  import { IDeviceApiParams, ResType } from './types';
+  import { IDeviceApiParams, ResType } from '../../services/api/type';
+  import { IDeviceApi } from '../../services/api/device';
   
   export default defineComponent({
     name: 'DeviceManagement',

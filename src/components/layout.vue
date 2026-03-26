@@ -49,3 +49,9 @@ const goBack = () =>{
 
 </script>
   
+<style>
+body{
+  overflow: hidden;
+}
+
+</style>

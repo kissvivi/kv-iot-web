@@ -94,7 +94,13 @@ export default createRouter({
           name: '设备管理',
           component: () => import('../views/device/list.vue'),
           meta: { title: 'product', icon: 'product' }
-        }
+        },
+        {
+          path: 'overview/index',
+          name: '控制台',
+          component: () => import('../views/overview/index.vue'),
+          meta: { title: 'product', icon: 'product' }
+        },
       ]
     },
   ]

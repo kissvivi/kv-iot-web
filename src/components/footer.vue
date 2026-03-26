@@ -13,15 +13,15 @@ const drawer=true;
 <template>
     <div class='footer'>
         <span class="scroll"></span>
-        <el-divider></el-divider>
-        <span>声明</span>
+        <!-- <el-divider></el-divider> -->
+        <!-- <span>声明</span>
         <el-divider direction="vertical"></el-divider>
         <span>友情链接</span>
         <el-divider direction="vertical"></el-divider>
         <span @click="drawer = true">联系我</span>
-        <br/>
+        <br/> -->
         <span class="copyright">made in @kv-iot</span>
-        <el-drawer
+        <!-- <el-drawer
           title="联系我"
           :visible.sync="drawer"
           :direction="direction"
@@ -30,7 +30,7 @@ const drawer=true;
             <i class="el-icon-phone"></i>电话：18822299999<br/>
             <i class="el-icon-message"></i>邮箱：18822299999@163.com<br/>
           </p>
-        </el-drawer>
+        </el-drawer> -->
     </div>
   </template>
   <style>
@@ -40,7 +40,7 @@ const drawer=true;
   </style>
   <style scoped>
       .footer{
-          height: 80px;
+          height: 100%;
           text-align: center;
           font-size: 16px;
           padding: 0px 100px;
