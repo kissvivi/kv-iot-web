@@ -1,7 +1,7 @@
 <template>
   <div class="view-page">
     <PageHeader
-      title="设备中心"
+      title="设备管理"
       description="查看设备实例、所属产品与通道连接"
     >
       <template #actions>
@@ -74,7 +74,7 @@
 
     <template v-else>
       <div class="table-shell" v-loading="loading">
-        <el-table :data="pagedDevices" stripe>
+        <el-table :data="pagedDevices">
           <el-table-column label="设备" min-width="210">
             <template #default="{ row }">
               <div class="primary-cell">
@@ -85,14 +85,32 @@
           </el-table-column>
           <el-table-column label="产品" min-width="160">
             <template #default="{ row }">
-              {{ productName(row.product_id) }}
+              <el-button
+                v-if="row.product_id"
+                text
+                type="primary"
+                @click="openProduct(row.product_id)"
+              >
+                {{ productName(row.product_id) }}
+              </el-button>
+              <span v-else>-</span>
             </template>
           </el-table-column>
           <el-table-column label="协议版本" width="130">
             <template #default="{ row }">{{ row.profile_id || '-' }}</template>
           </el-table-column>
           <el-table-column label="通道" min-width="160">
-            <template #default="{ row }">{{ channelName(row.channel_instance_id) }}</template>
+            <template #default="{ row }">
+              <el-button
+                v-if="row.channel_instance_id"
+                text
+                type="primary"
+                @click="openChannel(row.channel_instance_id)"
+              >
+                {{ channelName(row.channel_instance_id) }}
+              </el-button>
+              <span v-else>-</span>
+            </template>
           </el-table-column>
           <el-table-column label="在线状态" width="110">
             <template #default="{ row }">
@@ -220,7 +238,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { MoreFilled, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import PageHeader from '../../components/PageHeader.vue'
@@ -246,6 +264,7 @@ import {
 } from '../runtime/status'
 
 const router = useRouter()
+const route = useRoute()
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -255,6 +274,8 @@ const productOptions = ref<Product[]>([])
 const channelOptions = ref<ChannelInstance[]>([])
 const profileOptions = ref<ProductProtocolProfile[]>([])
 const profileLoading = ref(false)
+const queryProductId = Number(route.query.productId)
+const queryStatus = Number(route.query.status)
 const filters = reactive<{
   keyword: string
   productId?: number
@@ -262,9 +283,15 @@ const filters = reactive<{
   status?: number
 }>({
   keyword: '',
-  productId: undefined,
+  productId:
+    Number.isInteger(queryProductId) && queryProductId > 0
+      ? queryProductId
+      : undefined,
   channelId: undefined,
-  status: undefined
+  status:
+    Number.isInteger(queryStatus) && [-1, 0, 1].includes(queryStatus)
+      ? queryStatus
+      : undefined
 })
 const pagination = reactive({
   page: 1,
@@ -500,6 +527,16 @@ function openDetail(device: Device): void {
     return
   }
   router.push(`/layout/device/${id}`)
+}
+
+function openProduct(productId?: number): void {
+  if (!productId) return
+  void router.push({ name: 'productDetail', params: { id: productId } })
+}
+
+function openChannel(channelInstanceId?: number): void {
+  if (!channelInstanceId) return
+  void router.push(`/layout/channel/${channelInstanceId}`)
 }
 
 onMounted(loadData)

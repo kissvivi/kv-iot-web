@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NInput, NButton, NCard, NGradientText, NIcon } from 'naive-ui'
+import { NInput, NButton, NCard, NIcon } from 'naive-ui'
 import { GlassesOutline, Glasses } from '@vicons/ionicons5'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
@@ -66,7 +66,7 @@ const login = async () => {
 <template>
   <main class="main">
     <section class="brand-panel" aria-label="平台介绍">
-      <h2>KV-IOT 云边物联网平台</h2>
+      <h2><span class="login-brand-mark">KV</span>-IOT 云边物联网平台</h2>
       <p>统一管理产品、设备、通道与运行数据</p>
       <svg width="800" height="359" viewBox="0 0 967 595" aria-hidden="true">
     <g fill-rule="nonzero" fill="none">
@@ -79,9 +79,7 @@ const login = async () => {
     </section>
 
     <n-card class="login-card">
-      <n-gradient-text>
-        <h1>登录 KV-IOT</h1>
-      </n-gradient-text>
+      <h1><span class="login-brand-mark">KV</span>-IOT 登录</h1>
       <p class="login-copy">使用平台账号进入管理控制台</p>
 
       <form class="login-form" @submit.prevent="login">
@@ -122,7 +120,7 @@ const login = async () => {
 
         <n-button
           size="large"
-          type="success"
+          type="primary"
           attr-type="submit"
           block
           :loading="isLoading"
@@ -139,18 +137,46 @@ const login = async () => {
   display: grid;
   height: 100dvh;
   min-height: 100dvh;
+  min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  width: 100%;
+  grid-template-columns:
+    minmax(0, clamp(560px, 44vw, 760px))
+    clamp(400px, 30vw, 480px);
+  justify-content: center;
   align-items: center;
-  gap: clamp(32px, 8vw, 120px);
-  padding: 40px clamp(24px, 7vw, 112px);
+  gap: clamp(96px, 8vw, 192px);
+  padding:
+    48px
+    clamp(24px, 3vw, 56px)
+    48px
+    clamp(48px, 6vw, 112px);
   background:
-    radial-gradient(circle at 12% 18%, rgba(87, 128, 191, 0.14), transparent 28%),
-    linear-gradient(135deg, #f8fafc 0%, #eef4ff 100%);
+    linear-gradient(
+      105deg,
+      transparent 34%,
+      rgba(92, 145, 181, 0.1) 58%,
+      transparent 82%
+    ),
+    linear-gradient(
+      28deg,
+      transparent 54%,
+      rgba(24, 160, 88, 0.06) 74%,
+      transparent 94%
+    ),
+    linear-gradient(
+      135deg,
+      #f9fcfd 0%,
+      #eef6fa 48%,
+      #f5fbf7 100%
+    );
 }
 
 .brand-panel {
+  max-width: 720px;
   min-width: 0;
+  align-self: center;
 }
 
 .brand-panel h2 {
@@ -169,55 +195,87 @@ const login = async () => {
 
 .brand-panel svg {
   display: block;
-  width: min(100%, 760px);
+  width: min(100%, 680px);
   height: auto;
-  margin-top: 24px;
+  margin-top: 32px;
 }
 
 .login-card {
-  width: 100%;
-  border: 1px solid rgba(148, 163, 184, 0.28);
+  width: min(420px, 100%);
+  min-width: 0;
+  max-width: 100%;
+  align-self: center;
+  border: 1px solid rgba(255, 255, 255, 0.58);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 18px 50px rgba(30, 41, 59, 0.12);
+  background:
+    linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.46) 0%,
+      rgba(255, 255, 255, 0.28) 100%
+    );
+  box-shadow:
+    0 18px 50px rgba(30, 41, 59, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(36px) saturate(120%);
+  -webkit-backdrop-filter: blur(36px) saturate(120%);
+}
+
+.login-card :deep(.n-card__content) {
+  padding: 48px 42px 46px;
 }
 
 .login-card h1 {
   margin: 0;
-  font-size: 26px;
+  color: #172033;
+  font-size: 28px;
   line-height: 1.3;
 }
 
+.login-brand-mark {
+  color: #18a058;
+}
+
 .login-copy {
-  margin: 8px 0 24px;
+  margin: 10px 0 32px;
   color: #64748b;
   font-size: 13px;
+  line-height: 20px;
 }
 
 .login-form {
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 18px;
+  gap: 24px;
 }
 
 .field {
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   color: #334155;
   font-size: 13px;
   font-weight: 500;
 }
 
-@media (max-width: 900px) {
+.login-form :deep(.n-button) {
+  margin-top: 6px;
+}
+
+@media (max-width: 1200px) {
   .main {
     grid-template-columns: minmax(0, 1fr);
+    align-content: center;
     justify-items: center;
-    padding: 28px 16px;
+    gap: 32px;
+    padding: 48px 32px;
   }
 
   .brand-panel {
+    max-width: 560px;
     justify-self: stretch;
+    text-align: center;
   }
 
   .brand-panel p,
@@ -227,12 +285,41 @@ const login = async () => {
 
   .brand-panel h2 {
     margin-bottom: 20px;
-    font-size: 24px;
+    font-size: 28px;
     text-align: center;
   }
 
   .login-card {
-    max-width: 420px;
+    width: min(420px, 100%);
+    max-width: 100%;
+    margin: 0 auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .main {
+    gap: 26px;
+    padding: 40px 24px;
+  }
+
+  .login-card :deep(.n-card__content) {
+    padding: 32px 28px;
+  }
+}
+
+@media (max-width: 480px) {
+  .main {
+    gap: 22px;
+    padding: 32px 16px 24px;
+  }
+
+  .brand-panel h2 {
+    font-size: 24px;
+    line-height: 1.3;
+  }
+
+  .login-card :deep(.n-card__content) {
+    padding: 28px 20px 24px;
   }
 }
 </style>

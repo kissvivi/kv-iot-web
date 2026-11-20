@@ -32,7 +32,7 @@
         <el-button @click="loadModules">刷新</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="filteredModules" stripe>
+      <el-table v-loading="loading" :data="filteredModules">
         <el-table-column prop="name" label="模块名称" min-width="160" />
         <el-table-column prop="code" label="权限编码" min-width="180" />
         <el-table-column prop="uri" label="资源路径" min-width="220" show-overflow-tooltip />

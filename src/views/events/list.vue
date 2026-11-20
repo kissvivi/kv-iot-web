@@ -109,7 +109,7 @@
       </div>
 
       <section class="table-shell" v-loading="loading">
-        <el-table :data="filteredEvents" stripe>
+        <el-table :data="filteredEvents">
           <el-table-column label="发生时间" width="190">
             <template #default="{ row }">{{ formatDateTime(row.occurred_at) }}</template>
           </el-table-column>
@@ -121,7 +121,17 @@
             </template>
           </el-table-column>
           <el-table-column label="设备" min-width="150">
-            <template #default="{ row }">{{ eventDeviceLabel(row) }}</template>
+            <template #default="{ row }">
+              <el-button
+                v-if="row.device_id"
+                text
+                type="primary"
+                @click="openDevice(row)"
+              >
+                {{ eventDeviceLabel(row) }}
+              </el-button>
+              <span v-else>-</span>
+            </template>
           </el-table-column>
           <el-table-column label="点位" min-width="170">
             <template #default="{ row }">{{ row.point_identifier || '-' }}</template>
@@ -199,7 +209,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import PageHeader from '../../components/PageHeader.vue'
 import deviceApi from '../../services/api/device'
@@ -234,6 +244,7 @@ const severityOptions = [
 
 const MAX_EVENT_RESULTS = 1000
 const router = useRouter()
+const route = useRoute()
 const deviceLoading = ref(false)
 const loading = ref(false)
 const deviceError = ref('')
@@ -247,7 +258,7 @@ const detailVisible = ref(false)
 const filters = reactive({
   deviceId: undefined as number | undefined,
   pointIdentifier: '',
-  severity: ''
+  severity: typeof route.query.severity === 'string' ? route.query.severity : ''
 })
 
 const filteredEvents = computed(() => {

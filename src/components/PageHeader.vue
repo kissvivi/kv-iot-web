@@ -23,7 +23,7 @@ defineProps<{
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 .page-heading {
@@ -33,23 +33,23 @@ defineProps<{
 .page-heading h1 {
   margin: 0;
   color: #172033;
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 600;
-  line-height: 28px;
+  line-height: 30px;
 }
 
 .page-heading p {
   margin: 4px 0 0;
   color: #64748b;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 21px;
 }
 
 .page-actions {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 @media (max-width: 680px) {

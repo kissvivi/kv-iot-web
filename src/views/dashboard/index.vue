@@ -125,7 +125,7 @@
             通道中心
           </el-button>
         </div>
-        <el-table v-loading="loading" :data="channelRows" stripe>
+        <el-table v-loading="loading" :data="channelRows">
           <el-table-column prop="name" label="通道" min-width="180" />
           <el-table-column prop="protocol" label="协议" width="140" />
           <el-table-column label="状态" width="120">
@@ -163,6 +163,7 @@ import type { Device, RuntimeEvent } from '../../services/api/types'
 import { extractArray, formatDateTime } from '../runtime/status'
 
 interface ChannelRow {
+  id: number
   name: string
   protocol: string
   health: string
@@ -224,10 +225,10 @@ const attentionItems = computed<AttentionItem[]>(() => {
     .slice(0, 3)
     .forEach((row) => {
       items.push({
-        id: `channel-${row.name}`,
+        id: `channel-${row.id}`,
         title: `通道 ${row.name} 状态 ${row.health}`,
         description: row.lastError || '通道健康状态需要检查',
-        to: '/layout/channel',
+        to: `/layout/channel/${row.id}`,
         level: 'warning'
       })
     })
@@ -299,6 +300,7 @@ async function loadOverview(): Promise<void> {
       (item) => item.health?.status === 'healthy' || item.status === 'running'
     ).length
     channelRows.value = runtimeChannels.map((item) => ({
+      id: Number(item.instance_id || item.channel_id) || 0,
       name: item.name || item.endpoint_key || String(item.channel_id),
       protocol: item.protocol_type || '-',
       health: item.health?.status || item.status || 'unknown',

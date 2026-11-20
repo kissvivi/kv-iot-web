@@ -147,7 +147,7 @@
             <p>时间按当前浏览器时区显示</p>
           </div>
         </div>
-        <el-table :data="filteredSamples" stripe>
+        <el-table :data="filteredSamples">
           <el-table-column label="采集时间" width="190">
             <template #default="{ row }">{{ formatDateTime(row.timestamp) }}</template>
           </el-table-column>
@@ -180,6 +180,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import PageHeader from '../../components/PageHeader.vue'
@@ -200,6 +201,7 @@ import {
   qualityMeta
 } from '../runtime/status'
 
+const route = useRoute()
 const deviceLoading = ref(false)
 const loading = ref(false)
 const deviceError = ref('')
@@ -346,8 +348,12 @@ function resetFilters(): void {
 
 onMounted(async () => {
   await loadDevices()
-  if (devices.value.length > 0) {
-    selectedDeviceId.value = deviceId(devices.value[0])
+  const requestedDevice = Number(route.query.device)
+  if (
+    Number.isInteger(requestedDevice) &&
+    devices.value.some((device) => deviceId(device) === requestedDevice)
+  ) {
+    selectedDeviceId.value = requestedDevice
     await queryTelemetry()
   }
 })

@@ -22,9 +22,25 @@
             <h1>{{ device.name || '未命名设备' }}</h1>
             <div class="meta-line">
               <span>{{ device.device_no || '-' }}</span>
-              <span>产品 {{ productName }}</span>
+              <button
+                v-if="device.product_id"
+                type="button"
+                class="entity-link"
+                @click="openProduct(device.product_id)"
+              >
+                产品 {{ productName }}
+              </button>
+              <span v-else>产品 -</span>
               <span>协议版本 {{ device.profile_id || '-' }}</span>
-              <span>通道 {{ channelName }}</span>
+              <button
+                v-if="device.channel_instance_id"
+                type="button"
+                class="entity-link"
+                @click="openChannel(device.channel_instance_id)"
+              >
+                通道 {{ channelName }}
+              </button>
+              <span v-else>通道 -</span>
               <el-tag :type="deviceStatusMeta(device.status).type" effect="light">
                 {{ deviceStatusMeta(device.status).label }}
               </el-tag>
@@ -57,10 +73,30 @@
             <el-descriptions :column="2" border>
               <el-descriptions-item label="设备名称">{{ device.name || '-' }}</el-descriptions-item>
               <el-descriptions-item label="设备编号">{{ device.device_no || '-' }}</el-descriptions-item>
-              <el-descriptions-item label="产品">{{ productName }}</el-descriptions-item>
+              <el-descriptions-item label="产品">
+                <el-button
+                  v-if="device.product_id"
+                  link
+                  type="primary"
+                  @click="openProduct(device.product_id)"
+                >
+                  {{ productName }}
+                </el-button>
+                <span v-else>-</span>
+              </el-descriptions-item>
               <el-descriptions-item label="产品标识">{{ device.product_key || '-' }}</el-descriptions-item>
               <el-descriptions-item label="协议版本">{{ device.profile_id || '-' }}</el-descriptions-item>
-              <el-descriptions-item label="通信通道">{{ channelName }}</el-descriptions-item>
+              <el-descriptions-item label="通信通道">
+                <el-button
+                  v-if="device.channel_instance_id"
+                  link
+                  type="primary"
+                  @click="openChannel(device.channel_instance_id)"
+                >
+                  {{ channelName }}
+                </el-button>
+                <span v-else>-</span>
+              </el-descriptions-item>
               <el-descriptions-item label="最近上报">
                 {{ formatDateTime(device.last_seen_at || device.last_time) }}
               </el-descriptions-item>
@@ -94,7 +130,7 @@
                 </el-button>
               </div>
             </div>
-            <el-table v-loading="bindingLoading" :data="bindings" stripe>
+            <el-table v-loading="bindingLoading" :data="bindings">
               <el-table-column prop="product_point_binding_id" label="产品点位绑定" width="150" />
               <el-table-column label="属性 / 点位" min-width="180">
                 <template #default="{ row }">
@@ -177,7 +213,7 @@
               <span class="tab-caption">来自运行服务的最近一次点位采样</span>
               <el-button :icon="Refresh" :loading="stateLoading" @click="loadState">刷新</el-button>
             </div>
-            <el-table v-loading="stateLoading" :data="states" stripe>
+            <el-table v-loading="stateLoading" :data="states">
               <el-table-column prop="point_identifier" label="点位" min-width="180" />
               <el-table-column label="值" min-width="180">
                 <template #default="{ row }">{{ formatValue(row.value) }}</template>
@@ -218,7 +254,7 @@
               :title="historyError"
             />
             <TelemetryTrend :samples="historySamples" />
-            <el-table v-loading="historyLoading" :data="historySamples" stripe>
+            <el-table v-loading="historyLoading" :data="historySamples">
               <el-table-column label="采集时间" width="190">
                 <template #default="{ row }">{{ formatDateTime(row.timestamp) }}</template>
               </el-table-column>
@@ -246,7 +282,7 @@
                 执行动作
               </el-button>
             </div>
-            <el-table :data="recentCommands" stripe>
+            <el-table :data="recentCommands">
               <el-table-column prop="request_id" label="请求 ID" min-width="220" />
               <el-table-column label="状态" width="120">
                 <template #default="{ row }">
@@ -1070,6 +1106,16 @@ function goBack(): void {
   router.push('/layout/device')
 }
 
+function openProduct(id?: number): void {
+  if (!id) return
+  void router.push({ name: 'productDetail', params: { id } })
+}
+
+function openChannel(id?: number): void {
+  if (!id) return
+  void router.push(`/layout/channel/${id}`)
+}
+
 function openCommandRecord(command: { request_id: string }): void {
   if (!command.request_id) return
   void router.push({
@@ -1120,6 +1166,15 @@ onMounted(loadDevice)
 .meta-line {
   color: #64748b;
   font-size: 12px;
+}
+
+.entity-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  cursor: pointer;
 }
 
 .action-row {

@@ -1,10 +1,46 @@
 :root {
+  --color-bg: #f3f7fa;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f8fbfc;
   --color-text: #172033;
   --color-text-secondary: #64748b;
-  --color-border: #e2e8f0;
-  --color-surface: #fff;
-  color: #1f2937;
-  background: #f5f7fa;
+  --color-border: #dfe7ee;
+  --color-primary: #18a058;
+  --color-primary-soft: #eaf8f0;
+  --color-info: #2563eb;
+  --color-success: #16a34a;
+  --color-warning: #d97706;
+  --color-danger: #dc2626;
+
+  --el-color-primary: #18a058;
+  --el-color-primary-light-3: #55ba88;
+  --el-color-primary-light-5: #8bd0ae;
+  --el-color-primary-light-7: #bde5cf;
+  --el-color-primary-light-8: #d4efe0;
+  --el-color-primary-light-9: #eff9f4;
+  --el-color-primary-dark-2: #137e46;
+  --el-color-success: #16a34a;
+  --el-color-warning: #d97706;
+  --el-color-danger: #dc2626;
+  --el-color-info: #64748b;
+  --el-text-color-primary: #172033;
+  --el-text-color-regular: #475569;
+  --el-text-color-secondary: #64748b;
+  --el-text-color-placeholder: #94a3b8;
+  --el-border-color: #dfe7ee;
+  --el-border-color-light: #e7edf3;
+  --el-border-color-lighter: #edf2f6;
+  --el-fill-color-light: #f6faf9;
+  --el-fill-color-lighter: #f9fbfc;
+  --el-fill-color-blank: #ffffff;
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #f3f7fa;
+  --el-border-radius-base: 6px;
+  --el-border-radius-small: 4px;
+  --el-box-shadow-light: 0 8px 24px rgba(30, 41, 59, 0.08);
+
+  color: var(--color-text);
+  background: var(--color-bg);
   font-family:
     Inter,
     "PingFang SC",
@@ -40,7 +76,7 @@ body {
   min-width: 320px;
   min-height: 100%;
   overflow: hidden;
-  background: #f5f7fa;
+  background: var(--color-bg);
 }
 
 button,
@@ -48,4 +84,33 @@ input,
 textarea,
 select {
   font: inherit;
+}
+
+a {
+  color: var(--color-primary);
+}
+
+::selection {
+  background: var(--el-color-primary-light-8);
+  color: var(--color-text);
+}
+
+.el-button {
+  font-weight: 500;
+}
+
+.el-card {
+  border-color: var(--color-border);
+  border-radius: 8px;
+}
+
+.el-table {
+  --el-table-header-bg-color: var(--color-surface-muted);
+  --el-table-row-hover-bg-color: #f7fbfa;
+  --el-table-border-color: #edf2f6;
+}
+
+.el-dialog,
+.el-drawer {
+  --el-dialog-border-radius: 8px;
 }

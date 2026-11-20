@@ -63,7 +63,7 @@
     />
 
     <div v-else class="table-shell" v-loading="loading">
-      <el-table :data="filteredRecords" stripe>
+      <el-table :data="filteredRecords">
         <el-table-column prop="request_id" label="请求 ID" min-width="230" />
         <el-table-column prop="device_id" label="设备 ID" width="110" />
         <el-table-column prop="point_identifier" label="动作点位" min-width="160" />

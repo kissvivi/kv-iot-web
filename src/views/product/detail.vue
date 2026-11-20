@@ -1,7 +1,7 @@
 <template>
   <div class="product-detail">
     <div class="detail-topbar">
-      <el-button link :icon="ArrowLeft" @click="emit('back')">
+      <el-button link :icon="ArrowLeft" @click="goBack">
         返回产品列表
       </el-button>
     </div>
@@ -16,7 +16,7 @@
     >
       <template #extra>
         <el-button @click="loadProduct">重试</el-button>
-        <el-button type="primary" @click="emit('back')">返回列表</el-button>
+        <el-button type="primary" @click="goBack">返回列表</el-button>
       </template>
     </el-result>
 
@@ -31,7 +31,9 @@
           </div>
           <div class="meta-line">
             <code>{{ product.product_key || '-' }}</code>
-            <span>设备 {{ product.device_count ?? '—' }}</span>
+            <button type="button" class="meta-link" @click="openDevices">
+              设备 {{ product.device_count ?? '—' }}
+            </button>
             <span>协议 {{ profiles.length }}</span>
             <span>点位 {{ pointTotal }}</span>
           </div>
@@ -70,7 +72,9 @@
                   </el-tag>
                 </el-descriptions-item>
                 <el-descriptions-item label="设备数量">
-                  {{ product.device_count ?? '—' }}
+                  <el-button link type="primary" @click="openDevices">
+                    {{ product.device_count ?? '—' }}
+                  </el-button>
                 </el-descriptions-item>
                 <el-descriptions-item label="协议版本">
                   {{ profiles.length }}
@@ -157,6 +161,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ArrowLeft, Edit } from '@element-plus/icons-vue'
 import productApi from '../../services/api/product'
 import protocolProfileApi from '../../services/api/protocolProfile'
@@ -185,6 +190,7 @@ const props = defineProps<{
   initialProduct?: ProductRecord | null
 }>()
 
+const router = useRouter()
 const emit = defineEmits<{
   back: []
   changed: []
@@ -265,6 +271,18 @@ function handleProductSaved(saved: ProductRecord) {
   emit('changed')
 }
 
+function goBack(): void {
+  emit('back')
+  void router.push('/layout/product')
+}
+
+function openDevices(): void {
+  void router.push({
+    path: '/layout/device',
+    query: { productId: String(props.productId) }
+  })
+}
+
 async function beforeTabLeave(activeName: string, oldName: string): Promise<boolean> {
   if (oldName === 'bindings' && activeName !== 'bindings') {
     return bindingsTabRef.value?.confirmDiscard() ?? true
@@ -337,6 +355,15 @@ onBeforeUnmount(() => {
 .basic-info code {
   color: #475467;
   font-size: 12px;
+}
+
+.meta-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  cursor: pointer;
 }
 
 .page-alert {

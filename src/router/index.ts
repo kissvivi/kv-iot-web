@@ -43,6 +43,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/dashboard/index.vue'),
         meta: {
           title: '运行概览',
+          section: '运行监控',
           requiresAuth: true
         }
       },
@@ -53,6 +54,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/product/list.vue'),
         meta: {
           title: '产品管理',
+          section: '接入配置',
           requiresAuth: true
         }
       },
@@ -63,6 +65,7 @@ const routes: RouteRecordRaw[] = [
         props: (route) => ({ productId: Number(route.params.id) }),
         meta: {
           title: '产品详情',
+          section: '接入配置',
           requiresAuth: true
         }
       },
@@ -71,7 +74,8 @@ const routes: RouteRecordRaw[] = [
         name: 'channelCenter',
         component: () => import('../views/channel/list.vue'),
         meta: {
-          title: '通道中心',
+          title: '通道管理',
+          section: '接入配置',
           requiresAuth: true
         }
       },
@@ -81,6 +85,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/channel/detail.vue'),
         meta: {
           title: '通道详情',
+          section: '接入配置',
           requiresAuth: true
         }
       },
@@ -91,6 +96,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/device/list.vue'),
         meta: {
           title: '设备管理',
+          section: '设备资产',
           requiresAuth: true
         }
       },
@@ -100,6 +106,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/device/conn/list.vue'),
         meta: {
           title: '设备连接',
+          section: '设备资产',
           requiresAuth: true
         }
       },
@@ -109,6 +116,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/device/detail.vue'),
         meta: {
           title: '设备详情',
+          section: '设备资产',
           requiresAuth: true
         }
       },
@@ -118,6 +126,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/telemetry/list.vue'),
         meta: {
           title: '时序分析',
+          section: '运行监控',
           requiresAuth: true
         }
       },
@@ -127,6 +136,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/runtime/commands/list.vue'),
         meta: {
           title: '指令记录',
+          section: '运维审计',
           requiresAuth: true
         }
       },
@@ -136,6 +146,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/runtime/state/list.vue'),
         meta: {
           title: '实时状态',
+          section: '运行监控',
           requiresAuth: true
         }
       },
@@ -145,6 +156,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/events/list.vue'),
         meta: {
           title: '事件中心',
+          section: '运行监控',
           requiresAuth: true
         }
       },
@@ -154,6 +166,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/system/user/list.vue'),
         meta: {
           title: '用户管理',
+          section: '系统管理',
           requiresAuth: true,
           permission: 'system:manage'
         }
@@ -164,6 +177,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/system/role/list.vue'),
         meta: {
           title: '角色与权限',
+          section: '系统管理',
           requiresAuth: true,
           permission: 'system:manage'
         }
@@ -174,6 +188,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/system/module/list.vue'),
         meta: {
           title: '模块资源',
+          section: '系统管理',
           requiresAuth: true,
           permission: 'system:manage'
         }
@@ -184,6 +199,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/system/ForbiddenView.vue'),
         meta: {
           title: '无访问权限',
+          section: '系统管理',
           requiresAuth: true
         }
       }

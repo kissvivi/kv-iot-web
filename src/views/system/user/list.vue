@@ -32,7 +32,7 @@
         <el-button @click="loadUsers">刷新</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="filteredUsers" stripe>
+      <el-table v-loading="loading" :data="filteredUsers">
         <el-table-column prop="userName" label="用户名" min-width="150" />
         <el-table-column label="管理员" width="100">
           <template #default="{ row }">

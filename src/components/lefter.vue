@@ -6,52 +6,55 @@
     class="platform-menu"
     @select="emit('navigate')"
   >
+    <div v-if="!collapsed" class="nav-caption">平台导航</div>
+
     <el-menu-item index="/layout/dashboard">
       <el-icon><Odometer /></el-icon>
       <template #title>运行概览</template>
     </el-menu-item>
 
-    <el-sub-menu index="product-center">
-      <template #title>
-        <el-icon><Box /></el-icon>
-        <span>产品中心</span>
-      </template>
-      <el-menu-item index="/layout/product">产品管理</el-menu-item>
-    </el-sub-menu>
+    <div v-if="!collapsed" class="nav-caption nav-caption-spaced">接入配置</div>
+    <el-menu-item index="/layout/product">
+      <el-icon><Box /></el-icon>
+      <template #title>产品管理</template>
+    </el-menu-item>
+    <el-menu-item index="/layout/channel">
+      <el-icon><Connection /></el-icon>
+      <template #title>通道管理</template>
+    </el-menu-item>
 
-    <el-sub-menu index="channel-center">
-      <template #title>
-        <el-icon><Connection /></el-icon>
-        <span>通道中心</span>
-      </template>
-      <el-menu-item index="/layout/channel">通道管理</el-menu-item>
-    </el-sub-menu>
+    <div v-if="!collapsed" class="nav-caption nav-caption-spaced">设备资产</div>
+    <el-menu-item index="/layout/device">
+      <el-icon><Cpu /></el-icon>
+      <template #title>设备管理</template>
+    </el-menu-item>
+    <el-menu-item index="/layout/device/conn">
+      <el-icon><Link /></el-icon>
+      <template #title>设备连接</template>
+    </el-menu-item>
 
-    <el-sub-menu index="device-center">
-      <template #title>
-        <el-icon><Cpu /></el-icon>
-        <span>设备中心</span>
-      </template>
-      <el-menu-item index="/layout/device">设备管理</el-menu-item>
-      <el-menu-item index="/layout/device/conn">设备连接</el-menu-item>
-    </el-sub-menu>
+    <div v-if="!collapsed" class="nav-caption nav-caption-spaced">运行监控</div>
+    <el-menu-item index="/layout/runtime/state">
+      <el-icon><Monitor /></el-icon>
+      <template #title>实时状态</template>
+    </el-menu-item>
+    <el-menu-item index="/layout/telemetry">
+      <el-icon><DataLine /></el-icon>
+      <template #title>时序分析</template>
+    </el-menu-item>
+    <el-menu-item index="/layout/events">
+      <el-icon><Bell /></el-icon>
+      <template #title>事件中心</template>
+    </el-menu-item>
 
-    <el-sub-menu index="data-runtime">
-      <template #title>
-        <el-icon><DataLine /></el-icon>
-        <span>数据与运行</span>
-      </template>
-      <el-menu-item index="/layout/runtime/state">实时状态</el-menu-item>
-      <el-menu-item index="/layout/telemetry">时序分析</el-menu-item>
-      <el-menu-item index="/layout/commands">指令记录</el-menu-item>
-      <el-menu-item index="/layout/events">事件中心</el-menu-item>
-    </el-sub-menu>
+    <div v-if="!collapsed" class="nav-caption nav-caption-spaced">运维审计</div>
+    <el-menu-item index="/layout/commands">
+      <el-icon><Tickets /></el-icon>
+      <template #title>指令记录</template>
+    </el-menu-item>
 
-    <el-sub-menu v-if="canManageSystem" index="system-management">
-      <template #title>
-        <el-icon><Setting /></el-icon>
-        <span>系统管理</span>
-      </template>
+    <template v-if="canManageSystem">
+      <div v-if="!collapsed" class="nav-caption nav-caption-spaced">系统管理</div>
       <el-menu-item index="/layout/system/user">
         <el-icon><User /></el-icon>
         <template #title>用户管理</template>
@@ -64,7 +67,7 @@
         <el-icon><Grid /></el-icon>
         <template #title>模块资源</template>
       </el-menu-item>
-    </el-sub-menu>
+    </template>
   </el-menu>
 </template>
 
@@ -74,13 +77,16 @@ import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import {
   Box,
+  Bell,
   Connection,
   Cpu,
   DataLine,
   Grid,
+  Link,
   Lock,
+  Monitor,
   Odometer,
-  Setting,
+  Tickets,
   User
 } from '@element-plus/icons-vue'
 
@@ -107,9 +113,76 @@ const canManageSystem = computed(() => store.getters.can('system:manage'))
   width: 100%;
   min-height: 100%;
   border-right: 0;
+  background: transparent;
 }
 
 .platform-menu:not(.el-menu--collapse) {
   width: 100%;
+}
+
+.nav-caption {
+  padding: 6px 20px 10px;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.nav-caption-spaced {
+  margin-top: 14px;
+}
+
+.platform-menu :deep(.el-menu-item),
+.platform-menu :deep(.el-sub-menu__title) {
+  position: relative;
+  height: 42px;
+  margin: 3px 10px;
+  border-radius: 6px;
+  color: #526174;
+  line-height: 42px;
+}
+
+.platform-menu :deep(.el-menu-item:hover),
+.platform-menu :deep(.el-sub-menu__title:hover) {
+  background: #f1f7f5;
+  color: var(--color-text);
+}
+
+.platform-menu :deep(.el-menu-item.is-active) {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.platform-menu :deep(.el-menu-item.is-active)::before {
+  position: absolute;
+  left: 0;
+  width: 3px;
+  height: 18px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-primary);
+  content: '';
+}
+
+.platform-menu :deep(.el-sub-menu .el-menu-item) {
+  min-width: 0;
+  padding-left: 48px !important;
+  background: transparent;
+}
+
+.platform-menu :deep(.el-sub-menu .el-menu-item:hover) {
+  background: #f1f7f5;
+}
+
+.platform-menu :deep(.el-sub-menu .el-menu-item.is-active) {
+  background: var(--color-primary-soft);
+}
+
+.platform-menu.el-menu--collapse :deep(.el-menu-item),
+.platform-menu.el-menu--collapse :deep(.el-sub-menu__title) {
+  justify-content: center;
+  margin-right: 8px;
+  margin-left: 8px;
+  padding: 0 !important;
 }
 </style>

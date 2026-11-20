@@ -57,7 +57,7 @@
       </div>
 
       <div class="table-shell" v-loading="loading">
-        <el-table :data="pagedConnections" stripe>
+        <el-table :data="pagedConnections">
           <el-table-column label="设备" min-width="190">
             <template #default="{ row }">
               <div class="primary-cell">
@@ -166,12 +166,18 @@
           {{ formatDate(selectedConnection.disconn_time) }}
         </el-descriptions-item>
       </el-descriptions>
+      <div v-if="selectedConnection?.device_id" class="detail-actions">
+        <el-button @click="openDevice(selectedConnection.device_id)">
+          查看设备
+        </el-button>
+      </div>
     </el-drawer>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import PageHeader from '../../../components/PageHeader.vue'
@@ -179,6 +185,7 @@ import deviceConnApi from '../../../services/api/deviceConn'
 import { isCancelError } from '../../runtime/status'
 import type { IDeviceConn } from './types'
 
+const router = useRouter()
 const loading = ref(false)
 const error = ref('')
 const connections = ref<IDeviceConn[]>([])
@@ -291,6 +298,11 @@ async function disconnectDevice(row: IDeviceConn): Promise<void> {
   }
 }
 
+function openDevice(deviceId: number): void {
+  detailDrawerVisible.value = false
+  void router.push(`/layout/device/${deviceId}`)
+}
+
 onMounted(loadConnections)
 </script>
 
@@ -357,6 +369,12 @@ onMounted(loadConnections)
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
 }
 
 @media (max-width: 900px) {

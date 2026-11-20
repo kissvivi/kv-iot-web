@@ -80,7 +80,7 @@
     <el-empty v-else-if="!selectedDeviceId" description="请选择设备查看最新状态" />
 
     <div v-else class="table-shell" v-loading="loading">
-      <el-table :data="filteredStates" stripe>
+      <el-table :data="filteredStates">
         <el-table-column prop="point_identifier" label="点位" min-width="190" />
         <el-table-column label="值" min-width="220">
           <template #default="{ row }">
@@ -218,9 +218,6 @@ onMounted(async () => {
     devices.value.some((device) => deviceId(device) === requestedDevice)
   ) {
     selectedDeviceId.value = requestedDevice
-    await loadState()
-  } else if (devices.value.length > 0) {
-    selectedDeviceId.value = deviceId(devices.value[0])
     await loadState()
   }
 })

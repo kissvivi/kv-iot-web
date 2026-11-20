@@ -32,7 +32,7 @@
         <el-button @click="loadRoles">刷新</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="filteredRoles" stripe>
+      <el-table v-loading="loading" :data="filteredRoles">
         <el-table-column prop="name" label="角色名称" min-width="160" />
         <el-table-column prop="desc" label="描述" min-width="240" show-overflow-tooltip />
         <el-table-column label="状态" width="110">

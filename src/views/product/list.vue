@@ -122,35 +122,23 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="140" fixed="right">
+        <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
-            <el-tooltip content="查看详情" placement="top">
-              <el-button
-                link
-                type="primary"
-                :icon="View"
-                aria-label="查看产品详情"
-                @click="viewProduct(row)"
-              />
-            </el-tooltip>
-            <el-tooltip content="编辑" placement="top">
-              <el-button
-                link
-                type="primary"
-                :icon="Edit"
-                aria-label="编辑产品"
-                @click="openEdit(row)"
-              />
-            </el-tooltip>
-            <el-tooltip content="删除" placement="top">
-              <el-button
-                link
-                type="danger"
-                :icon="Delete"
-                aria-label="删除产品"
-                @click="removeProduct(row)"
-              />
-            </el-tooltip>
+            <el-button text type="primary" @click="viewProduct(row)">查看</el-button>
+            <el-dropdown trigger="click">
+              <el-button text aria-label="更多产品操作">
+                更多
+                <el-icon class="el-icon--right"><MoreFilled /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item @click="openEdit(row)">编辑产品</el-dropdown-item>
+                  <el-dropdown-item divided @click="removeProduct(row)">
+                    删除产品
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
 
@@ -189,7 +177,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Delete, Edit, Plus, Search, View } from '@element-plus/icons-vue'
+import { MoreFilled, Plus, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import productApi from '../../services/api/product'
@@ -344,10 +332,7 @@ async function removeProduct(product: ProductRecord) {
 function viewProduct(product: ProductRecord) {
   const productId = getProductId(product)
   if (!productId) return
-  void router.push({
-    name: 'product',
-    query: { id: String(productId) }
-  })
+  void router.push({ name: 'productDetail', params: { id: productId } })
 }
 
 function closeDetail() {

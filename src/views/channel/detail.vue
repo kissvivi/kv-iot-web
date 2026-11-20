@@ -105,7 +105,7 @@
           </el-tab-pane>
 
           <el-tab-pane label="订阅 / 采集组" name="groups">
-            <el-table :data="runtime?.poll_groups || []" stripe>
+            <el-table :data="runtime?.poll_groups || []">
               <el-table-column prop="name" label="采集组" min-width="180" />
               <el-table-column label="周期" width="140">
                 <template #default="{ row }">{{ row.interval_ms }} ms</template>

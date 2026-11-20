@@ -9,23 +9,21 @@
           :aria-label="isMobile ? '打开导航菜单' : sidebarCollapsed ? '展开侧栏' : '收起侧栏'"
           @click="toggleNavigation"
         />
-        <el-button
-          v-if="showBackButton"
-          link
-          :icon="ArrowLeft"
-          class="back-button"
-          aria-label="返回上一页"
-          @click="back"
-        />
-        <strong class="brand">KV-IOT</strong>
+        <strong class="brand" aria-label="KV-IOT">
+          <span class="brand-mark">KV</span>
+          <span class="brand-word">IOT</span>
+        </strong>
         <span class="divider" />
-        <span class="page-title">{{ pageTitle }}</span>
+        <span class="context-title">{{ sectionTitle }}</span>
       </div>
 
       <div class="header-right">
-        <span class="username">{{ username }}</span>
         <el-dropdown trigger="click">
-          <el-button link :icon="UserFilled" aria-label="用户菜单" />
+          <button class="user-menu" type="button" aria-label="打开用户菜单">
+            <span class="user-avatar">{{ userInitial }}</span>
+            <span class="username">{{ username }}</span>
+            <el-icon class="user-arrow"><ArrowDown /></el-icon>
+          </button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item @click="logout">退出登录</el-dropdown-item>
@@ -55,7 +53,10 @@
       :with-header="false"
       class="mobile-nav-drawer"
     >
-      <div class="mobile-brand">KV-IOT</div>
+      <div class="mobile-brand">
+        <span class="brand-mark">KV</span>
+        <span class="brand-word">IOT</span>
+      </div>
       <Lefter @navigate="mobileNavigationOpen = false" />
     </el-drawer>
   </el-container>
@@ -64,13 +65,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import {
-  ArrowLeft,
-  Expand,
-  Fold,
-  Menu as MenuIcon,
-  UserFilled
-} from '@element-plus/icons-vue'
+import { ArrowDown, Expand, Fold, Menu as MenuIcon } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import Lefter from './lefter.vue'
@@ -83,12 +78,10 @@ const sidebarCollapsed = ref(window.innerWidth < 1280)
 const mobileNavigationOpen = ref(false)
 
 const username = computed(() => store.getters.getUsername || '用户')
-const asideWidth = computed(() => (sidebarCollapsed.value ? '64px' : '216px'))
-const showBackButton = computed(() =>
-  ['productDetail', 'deviceDetail', 'channelDetail'].includes(String(route.name))
-)
-const pageTitle = computed(() => {
-  return typeof route.meta.title === 'string' ? route.meta.title : '物联网平台'
+const userInitial = computed(() => username.value.slice(0, 1).toUpperCase())
+const asideWidth = computed(() => (sidebarCollapsed.value ? '64px' : '224px'))
+const sectionTitle = computed(() => {
+  return typeof route.meta.section === 'string' ? route.meta.section : '物联网平台'
 })
 
 function syncViewport(): void {
@@ -106,14 +99,6 @@ function toggleNavigation(): void {
     return
   }
   sidebarCollapsed.value = !sidebarCollapsed.value
-}
-
-function back(): void {
-  if (window.history.length > 1) {
-    router.back()
-  } else {
-    void router.push('/layout/dashboard')
-  }
 }
 
 async function logout(): Promise<void> {
@@ -162,17 +147,20 @@ onBeforeUnmount(() => {
 .platform-shell {
   height: 100dvh;
   overflow: hidden;
-  background: #f5f7fa;
+  background:
+    linear-gradient(180deg, #f8fbfd 0%, var(--color-bg) 240px);
 }
 
 .platform-header {
-  height: 56px;
-  padding: 0 20px;
+  height: 60px;
+  padding: 0 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #fff;
-  background: #1f2d3d;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
 }
 
 .header-left,
@@ -182,37 +170,93 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
-.nav-toggle,
-.back-button {
-  color: #cbd5e1;
+.nav-toggle {
+  color: #475569;
 }
 
 .brand {
-  font-size: 16px;
-  letter-spacing: 0.4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  letter-spacing: 0;
+}
+
+.brand-mark {
+  color: var(--color-primary);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.brand-word {
+  color: var(--color-text);
+  font-size: 17px;
+  font-weight: 700;
 }
 
 .divider {
   width: 1px;
-  height: 18px;
-  background: rgba(255, 255, 255, 0.22);
+  height: 16px;
+  background: var(--color-border);
 }
 
-.page-title,
+.context-title {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.user-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.user-menu:hover {
+  border-color: var(--color-border);
+  background: var(--color-surface-muted);
+}
+
+.user-avatar {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .username {
-  color: #dbe4ee;
-  font-size: 14px;
+  max-width: 120px;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-arrow {
+  color: var(--color-text-secondary);
+  font-size: 12px;
 }
 
 .body {
   min-height: 0;
-  height: calc(100dvh - 56px);
+  height: calc(100dvh - 60px);
 }
 
 .sidebar {
   flex: none;
   overflow-y: auto;
-  background: #fff;
+  border-right: 1px solid var(--color-border);
+  background: rgba(255, 255, 255, 0.78);
   transition: width 0.18s ease;
 }
 
@@ -220,15 +264,16 @@ onBeforeUnmount(() => {
   min-width: 0;
   overflow: auto;
   padding: 24px;
-  background: #f5f7fa;
+  background: transparent;
 }
 
 .mobile-brand {
-  padding: 4px 20px 20px;
-  color: #1f2d3d;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 20px 18px;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 10px;
 }
 
 .fade-enter-active,
@@ -243,7 +288,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 900px) {
   .platform-header {
-    padding: 0 12px;
+    padding: 0 16px;
   }
 
   .main {
@@ -252,7 +297,7 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 680px) {
-  .page-title,
+  .context-title,
   .divider,
   .username {
     display: none;
@@ -267,7 +312,8 @@ onBeforeUnmount(() => {
 
 <style>
 .mobile-nav-drawer .el-drawer__body {
-  padding: 18px 0;
+  padding: 16px 0;
   overflow: hidden;
+  background: #f8fbfc;
 }
 </style>

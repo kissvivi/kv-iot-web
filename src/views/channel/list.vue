@@ -1,7 +1,7 @@
 <template>
   <div class="view-page">
     <PageHeader
-      title="通道中心"
+      title="通道管理"
       description="管理协议连接、运行健康和通道配置"
     >
       <template #actions>
@@ -64,7 +64,7 @@
 
     <template v-else>
       <div class="table-shell" v-loading="loading">
-        <el-table :data="pagedRows" stripe>
+        <el-table :data="pagedRows">
           <el-table-column label="通道" min-width="210">
             <template #default="{ row }">
               <div class="primary-cell">
@@ -161,7 +161,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { MoreFilled, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import PageHeader from '../../components/PageHeader.vue'
@@ -191,6 +191,7 @@ interface ChannelRow {
 type ChannelAction = 'start' | 'stop' | 'restart' | 'test'
 
 const router = useRouter()
+const route = useRoute()
 const loading = ref(false)
 const error = ref('')
 const runtimeWarning = ref('')
@@ -203,7 +204,7 @@ const editingRuntimeRunning = ref(false)
 const filters = reactive({
   keyword: '',
   protocol: '',
-  health: ''
+  health: typeof route.query.health === 'string' ? route.query.health : ''
 })
 const pagination = reactive({
   page: 1,
