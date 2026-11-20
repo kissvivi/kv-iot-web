@@ -1,20 +1,47 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv, ProxyOptions } from 'vite'
 
-// 自动导入
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
-
-
 import vue from '@vitejs/plugin-vue'
 
-// https://vitejs.dev/config/
-export default defineConfig({
-  plugins: [vue(),
-    AutoImport({
-      resolvers: [ElementPlusResolver()],
-    }),
-    Components({
-      resolvers: [ElementPlusResolver()],
-    }),],
+function createProxy(target: string, rewrite: (path: string) => string): ProxyOptions {
+  return {
+    target,
+    changeOrigin: true,
+    rewrite
+  }
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '')
+  const authTarget = env.VITE_AUTH_PROXY_TARGET || 'http://localhost:8101'
+  const deviceTarget = env.VITE_DEVICE_PROXY_TARGET || 'http://localhost:8100'
+  const runtimeTarget = env.VITE_RUNTIME_PROXY_TARGET || 'http://localhost:8102'
+
+  return {
+    plugins: [
+      vue(),
+      AutoImport({
+        resolvers: [ElementPlusResolver()]
+      }),
+      Components({
+        resolvers: [ElementPlusResolver()]
+      })
+    ],
+    server: {
+      host: true,
+      proxy: {
+        '/api/auth': createProxy(authTarget, (path) =>
+          path.replace(/^\/api\/auth/, '')
+        ),
+        '/api/device': createProxy(deviceTarget, (path) =>
+          path.replace(/^\/api\/device/, '')
+        ),
+        '/api/runtime': createProxy(runtimeTarget, (path) =>
+          path.replace(/^\/api\/runtime/, '/runtime')
+        )
+      }
+    }
+  }
 })

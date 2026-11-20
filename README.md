@@ -1,41 +1,52 @@
+# KV-IOT Web
 
+Vue 3 + TypeScript + Vite 管理端，用于管理产品、物模型、协议版本、点位绑定、通道、设备、运行状态、时序、指令、事件和系统权限。
 
+## 开发
 
-
-```
-<h1 align="center">🎊🥂 Welcome to kv-iot 👋</h1>
-<p>
-  <img alt="Version" src="https://img.shields.io/badge/version-0.0.1-blue.svg?cacheSeconds=2592000" />
-  <a href="https://github.com/kissvivi/kv-iot/blob/main/LICENSE" target="_blank">
-    <img alt="License: Apache License" src="https://img.shields.io/badge/License-Apache License-yellow.svg" />
-  </a>
-
-[//]: # (  <a href="https://twitter.com/jobsvivi" target="_blank">)
-
-[//]: # (    <img alt="Twitter: jobsvivi" src="https://img.shields.io/twitter/follow/jobsvivi.svg?style=social" />)
-
-[//]: # (  </a>)
-</p>
-
-> 云边物联网平台 go语言开发轻部署 可部署到边缘设备也可扩展成物联网平台
+```bash
+npm install
+copy .env.example .env
+npm run dev
 ```
 
+默认访问 `http://localhost:5173`。
 
-# Vue 3 + TypeScript + Vite
+开发代理配置位于 `.env.example`：
 
-This template should help get you started developing with Vue 3 and TypeScript in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+| 变量 | 默认值 | 用途 |
+|---|---|---|
+| `VITE_AUTH_PROXY_TARGET` | `http://localhost:8101` | 认证与系统管理 |
+| `VITE_DEVICE_PROXY_TARGET` | `http://localhost:8100` | 产品、设备、通道 |
+| `VITE_RUNTIME_PROXY_TARGET` | `http://localhost:8102` | 状态、时序、指令、事件 |
 
-## Recommended IDE Setup
+移动端二维码联调时，可通过 `VITE_MOBILE_PUBLIC_BASE_URL` 指定手机可访问的局域网地址。
 
-- [VS Code](https://code.visualstudio.com/) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur) + [TypeScript Vue Plugin (Volar)](https://marketplace.visualstudio.com/items?itemName=Vue.vscode-typescript-vue-plugin).
+## 构建检查
 
-## Type Support For `.vue` Imports in TS
+```bash
+npm run build
+```
 
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [TypeScript Vue Plugin (Volar)](https://marketplace.visualstudio.com/items?itemName=Vue.vscode-typescript-vue-plugin) to make the TypeScript language service aware of `.vue` types.
+构建包含 `vue-tsc` 类型检查。
 
-If the standalone TypeScript plugin doesn't feel fast enough to you, Volar has also implemented a [Take Over Mode](https://github.com/johnsoncodehk/volar/discussions/471#discussioncomment-1361669) that is more performant. You can enable it by the following steps:
+## 页面结构
 
-1. Disable the built-in TypeScript Extension
-   1. Run `Extensions: Show Built-in Extensions` from VSCode's command palette
-   2. Find `TypeScript and JavaScript Language Features`, right click and select `Disable (Workspace)`
-2. Reload the VSCode window by running `Developer: Reload Window` from the command palette.
+- 运行概览
+- 产品中心与产品详情
+- 通道中心与通道详情
+- 设备管理与设备连接
+- 实时状态、时序分析、指令记录、事件中心
+- 用户、角色权限、模块资源
+
+## UI 约定
+
+- 主色：绿色，用于品牌、主操作和导航选中。
+- 背景：浅冷灰蓝，内容表面为白色。
+- 页面标题 20px/600，区域标题 15px/600。
+- 内容圆角不超过 8px。
+- 页面边距 24px，窄屏 16px。
+- 详情优先使用右侧抽屉，手机端不超过 `96vw`。
+- 列表保留一个主查看入口，其余操作进入“更多”菜单。
+
+完整评审结论和视觉规范见 `docs/frontend-ui-review-2026-11-20.md`。

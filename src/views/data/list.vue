@@ -12,21 +12,21 @@
           <el-table-column prop="desc" label="设备描述"></el-table-column>
           <el-table-column prop="last_time" label="最后在线时间" width="180"></el-table-column>
           <el-table-column prop="sub_device" label="是否子设备" width="120">
-            <template slot-scope="{ row }">
+            <template #default="{ row }">
               {{ row.sub_device ? '是' : '否' }}
             </template>
           </el-table-column>
           <el-table-column label="操作" width="180">
-            <template slot-scope="{ row }">
+            <template #default="{ row }">
               <el-button type="text" @click="editDevice(row)">编辑</el-button>
-              <el-button type="text" @click="deleteDevice(row)">删除</el-button>
+              <el-button type="text" danger @click="deleteDevice(row)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
       </div>
-  
+
       <el-dialog v-model="showAddDeviceDialog" title="添加设备" @close="cancelAddDevice">
-        <el-form ref="deviceForm" :model="newDevice" :rules="deviceFormRules" label-width="100px" style="max-width: 400px; margin: 0 auto;">
+        <el-form ref="deviceFormRef" :model="newDevice" :rules="deviceFormRules" label-width="100px" style="max-width: 400px; margin: 0 auto;">
           <el-form-item label="设备名称" prop="name">
             <el-input v-model="newDevice.name"></el-input>
           </el-form-item>
@@ -42,9 +42,9 @@
           </el-form-item>
         </el-form>
       </el-dialog>
-  
+
       <el-dialog v-model="showEditDeviceDialog" title="编辑设备" @close="cancelEditDevice">
-        <el-form ref="editDeviceForm" :model="editDeviceData" :rules="deviceFormRules" label-width="100px" style="max-width: 400px; margin: 0 auto;">
+        <el-form ref="editDeviceFormRef" :model="editDeviceData" :rules="deviceFormRules" label-width="100px" style="max-width: 400px; margin: 0 auto;">
           <el-form-item label="设备名称" prop="name">
             <el-input v-model="editDeviceData.name"></el-input>
           </el-form-item>
@@ -62,12 +62,13 @@
       </el-dialog>
     </div>
   </template>
-  
+
   <script lang="ts">
-  import { defineComponent, ref } from 'vue';
-  import { IDeviceApiParams, ResType } from '../../services/api/type';
-  import { IDeviceApi } from '../../services/api/device';
-  
+import { defineComponent } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { IDeviceApiParams, ResType } from '../device/types';
+import deviceApi from '../../services/api/device';
+
   export default defineComponent({
     name: 'DeviceManagement',
     data() {
@@ -75,6 +76,7 @@
         devices: [] as IDeviceApiParams[],
         showAddDeviceDialog: false,
         newDevice: {} as IDeviceApiParams,
+        deviceFormRef: null,
         deviceFormRules: {
           name: [{ required: true, message: '请输入设备名称', trigger: 'blur' }],
           device_no: [{ required: true, message: '请输入设备编号', trigger: 'blur' }],
@@ -82,6 +84,7 @@
         },
         showEditDeviceDialog: false,
         editDeviceData: {} as IDeviceApiParams,
+        editDeviceFormRef: null as any,
         editDeviceId: 0
       };
     },
@@ -92,13 +95,14 @@
       async getAllDevices() {
         try {
           const response: ResType<IDeviceApiParams[]> = await deviceApi.getAllDevice();
-          if (response.code === 0) {
+          if (response.code === 2000) {
             this.devices = response.data || [];
+            ElMessage.success('获取设备列表成功');
           } else {
-            console.error('获取设备列表失败:', response.msg);
+            ElMessage.error(`获取设备列表失败: ${response.msg || '未知错误'}`);
           }
-        } catch (error) {
-          console.error('获取设备列表异常:', error);
+        } catch (error: any) {
+          ElMessage.error(`获取设备列表异常: ${error.message || '未知错误'}`);
         }
       },
       addDevice() {
@@ -106,11 +110,16 @@
       },
       async confirmAddDevice() {
         try {
-          await deviceApi.createDevice(this.newDevice);
-          this.cancelAddDevice();
-          this.getAllDevices();
-        } catch (error) {
-          console.error('添加设备失败:', error);
+          const response = await deviceApi.createDevice(this.newDevice);
+          if (response && response.code === 0) {
+            ElMessage.success('添加设备成功');
+            this.cancelAddDevice();
+            this.getAllDevices();
+          } else {
+            ElMessage.error(`添加设备失败: ${response?.msg || '未知错误'}`);
+          }
+        } catch (error: any) {
+          ElMessage.error(`添加设备异常: ${error.message || '未知错误'}`);
         }
       },
       cancelAddDevice() {
@@ -118,21 +127,26 @@
         this.resetAddDeviceForm();
       },
       resetAddDeviceForm() {
-        this.$refs.deviceForm.resetFields();
+        (this.deviceFormRef as any)?.resetFields();
         this.newDevice = {} as IDeviceApiParams;
       },
       editDevice(device: IDeviceApiParams) {
-        this.editDeviceId = device.ID;
+        this.editDeviceId = device.ID || 0;
         this.editDeviceData = { ...device };
         this.showEditDeviceDialog = true;
       },
       async confirmEditDevice() {
         try {
-          await deviceApi.updateDevice(this.editDeviceId, this.editDeviceData);
-          this.cancelEditDevice();
-          this.getAllDevices();
-        } catch (error) {
-          console.error('编辑设备失败:', error);
+          const response = await deviceApi.updateDevice(this.editDeviceId, this.editDeviceData);
+          if (response && response.code === 0) {
+            ElMessage.success('编辑设备成功');
+            this.cancelEditDevice();
+            this.getAllDevices();
+          } else {
+            ElMessage.error(`编辑设备失败: ${response?.msg || '未知错误'}`);
+          }
+        } catch (error: any) {
+          ElMessage.error(`编辑设备异常: ${error.message || '未知错误'}`);
         }
       },
       cancelEditDevice() {
@@ -140,22 +154,37 @@
         this.resetEditDeviceForm();
       },
       resetEditDeviceForm() {
-        this.$refs.editDeviceForm.resetFields();
+        if (this.editDeviceFormRef) {
+          this.editDeviceFormRef?.resetFields();
+        }
         this.editDeviceData = {} as IDeviceApiParams;
         this.editDeviceId = 0;
       },
       async deleteDevice(device: IDeviceApiParams) {
         try {
-          await deviceApi.deleteDevice(device.ID);
-          this.getAllDevices();
-        } catch (error) {
-          console.error('删除设备失败:', error);
+          await ElMessageBox.confirm('确定要删除该设备吗？', '提示', {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'warning'
+          });
+
+          const response = await deviceApi.deleteDevice(device.ID || 0);
+          if (response && response.code === 0) {
+            ElMessage.success('删除设备成功');
+            this.getAllDevices();
+          } else {
+            ElMessage.error(`删除设备失败: ${response?.msg || '未知错误'}`);
+          }
+        } catch (error: any) {
+          if (error.message !== 'cancel') {
+            ElMessage.error(`删除设备异常: ${error.message || '未知错误'}`);
+          }
         }
       }
     }
   });
   </script>
-  
+
   <style scoped>
   .device-management {
     padding: 20px;
@@ -173,4 +202,4 @@
     margin-bottom: 20px;
   }
   </style>
-  
+
