@@ -25,8 +25,7 @@ const authApi: IAuthApi = {
     return request<string>({
       url: '/auth/reg',
       method: 'post',
-      data: params,
-      skipAuth: true
+      data: params
     })
   }
 }

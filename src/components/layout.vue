@@ -18,6 +18,7 @@
       </div>
 
       <div class="header-right">
+        <AgentAssistant />
         <el-dropdown trigger="click">
           <button class="user-menu" type="button" aria-label="打开用户菜单">
             <span class="user-avatar">{{ userInitial }}</span>
@@ -69,6 +70,7 @@ import { ArrowDown, Expand, Fold, Menu as MenuIcon } from '@element-plus/icons-v
 import { useRoute, useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import Lefter from './lefter.vue'
+import AgentAssistant from './agent/AgentAssistant.vue'
 
 const route = useRoute()
 const router = useRouter()

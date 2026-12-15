@@ -52,6 +52,9 @@
           <el-button :icon="Iphone" @click="mobileAccessVisible = true">
             手机访问
           </el-button>
+          <el-button :icon="Key" @click="apiAccessVisible = true">
+            外部 API
+          </el-button>
           <el-button type="primary" :icon="Promotion" @click="commandVisible = true">
             执行动作
           </el-button>
@@ -240,7 +243,7 @@
 
           <el-tab-pane label="历史时序" name="telemetry">
             <div class="tab-toolbar">
-              <span class="tab-caption">最近 24 小时采样</span>
+              <span class="tab-caption">最近 24 小时采样，折线图支持多属性对比</span>
               <el-button :icon="Refresh" :loading="historyLoading" @click="loadHistory">
                 刷新
               </el-button>
@@ -470,6 +473,11 @@
       :device-id="deviceId"
       :device-name="device?.name"
     />
+    <DeviceApiAccessDrawer
+      v-model="apiAccessVisible"
+      :device-id="deviceId"
+      :device-name="device?.name"
+    />
   </div>
 </template>
 
@@ -483,6 +491,7 @@ import {
   Delete,
   Edit,
   Iphone,
+  Key,
   Plus,
   Promotion,
   Refresh,
@@ -499,6 +508,7 @@ import runtimeApi from '../../services/api/runtime'
 import telemetryApi from '../../services/api/telemetry'
 import TelemetryTrend from '../../components/TelemetryTrend.vue'
 import DeviceMobileAccessDrawer from './components/DeviceMobileAccessDrawer.vue'
+import DeviceApiAccessDrawer from './components/DeviceApiAccessDrawer.vue'
 import type {
   ChannelInstance,
   CommandResult,
@@ -531,6 +541,7 @@ const productModel = ref<ProductModel>()
 const channels = ref<ChannelInstance[]>([])
 const activeTab = ref('basic')
 const mobileAccessVisible = ref(false)
+const apiAccessVisible = ref(false)
 
 const bindingLoading = ref(false)
 const bindingError = ref('')

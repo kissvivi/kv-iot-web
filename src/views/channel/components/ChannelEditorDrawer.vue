@@ -131,12 +131,12 @@ interface ChannelForm {
 
 const templates: Record<string, Record<string, unknown>> = {
   mqtt: {
-    url: 'tcp://127.0.0.1:1883',
+    broker: 'tcp://127.0.0.1:1883',
     clientId: 'kv-iot-channel',
     username: '',
     password: '',
-    topicPrefix: 'kv',
-    pollIntervalMs: 1000
+    defaultSubscribeQoS: 1,
+    inboundQueueSize: 10000
   },
   modbus_tcp: {
     host: '127.0.0.1',

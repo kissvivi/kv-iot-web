@@ -187,7 +187,7 @@ const routes: RouteRecordRaw[] = [
         name: 'systemModule',
         component: () => import('../views/system/module/list.vue'),
         meta: {
-          title: '模块资源',
+          title: '权限资源',
           section: '系统管理',
           requiresAuth: true,
           permission: 'system:manage'

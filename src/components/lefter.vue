@@ -65,7 +65,7 @@
       </el-menu-item>
       <el-menu-item index="/layout/system/module">
         <el-icon><Grid /></el-icon>
-        <template #title>模块资源</template>
+        <template #title>权限资源</template>
       </el-menu-item>
     </template>
   </el-menu>

@@ -66,7 +66,13 @@ export function hasPermission(
   if (!permission) return true
   if (!claims) return false
   if (claims.isAdmin || claims.permissions.includes('*')) return true
-  return claims.permissions.includes(permission)
+  const required = permission.trim()
+  if (!required) return true
+  return claims.permissions.some((granted) => {
+    if (granted === required) return true
+    if (!granted.endsWith(':*')) return false
+    return required.startsWith(granted.slice(0, -1))
+  })
 }
 
 export function readStoredClaims(): AuthClaims | null {

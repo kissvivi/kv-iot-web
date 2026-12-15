@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => {
   const authTarget = env.VITE_AUTH_PROXY_TARGET || 'http://localhost:8101'
   const deviceTarget = env.VITE_DEVICE_PROXY_TARGET || 'http://localhost:8100'
   const runtimeTarget = env.VITE_RUNTIME_PROXY_TARGET || 'http://localhost:8102'
+  const agentTarget = env.VITE_AGENT_PROXY_TARGET || 'http://localhost:8103'
 
   return {
     plugins: [
@@ -40,6 +41,12 @@ export default defineConfig(({ mode }) => {
         ),
         '/api/runtime': createProxy(runtimeTarget, (path) =>
           path.replace(/^\/api\/runtime/, '/runtime')
+        ),
+        '/api/open': createProxy(runtimeTarget, (path) =>
+          path.replace(/^\/api\/open/, '/open')
+        ),
+        '/api/agent': createProxy(agentTarget, (path) =>
+          path.replace(/^\/api\/agent/, '/api/v1')
         )
       }
     }

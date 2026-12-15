@@ -114,3 +114,42 @@ a {
 .el-drawer {
   --el-dialog-border-radius: 8px;
 }
+
+@media (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    border: 0;
+    border-radius: 999px;
+    background: #cbd5e1;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+
+  .el-scrollbar__bar.is-vertical {
+    width: 6px;
+  }
+
+  .el-scrollbar__bar.is-horizontal {
+    height: 6px;
+  }
+
+  .el-scrollbar__thumb {
+    border-radius: 999px;
+    background: #cbd5e1;
+  }
+}
