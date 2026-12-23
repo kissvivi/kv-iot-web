@@ -445,7 +445,8 @@ import type {
   AgentMessage,
   AgentPlan,
   AgentSettings,
-  AgentSession
+  AgentSession,
+  PwmGenerationResponse
 } from '../../services/api/agent'
 import { useStore } from 'vuex'
 import type { PwmCurrentDocument } from '../../store'
@@ -844,6 +845,7 @@ async function sendPwmMessage(message: string): Promise<void> {
     sessionId.value = generated.session_id
     localStorage.setItem(sessionStorageKey.value, String(generated.session_id))
   }
+  const persistedModels = await persistGeneratedPwmModels(generated)
   const diagnostics = generated.compile?.diagnostics || []
   const contentParts = [
     generated.summary || 'PWM 内容已生成',
@@ -851,6 +853,9 @@ async function sendPwmMessage(message: string): Promise<void> {
       ? '已应用到当前页面并通过编译预览。'
       : `已应用到当前页面，仍有 ${diagnostics.length} 条诊断需要处理。`
   ]
+  if (persistedModels > 0) {
+    contentParts.push(`已将 ${persistedModels} 个模型持久化同步到模型列表。`)
+  }
   if (generated.assumptions?.length) {
     contentParts.push(`假设：${generated.assumptions.join('；')}`)
   }
@@ -889,7 +894,49 @@ async function sendPwmMessage(message: string): Promise<void> {
       displayName: String(generated.compile.canonical.display_name || '')
     })
   }
-  ElMessage.success(generated.valid ? '已生成并应用到当前页面' : '已应用，请查看编译诊断')
+  ElMessage.success(
+    generated.valid
+      ? persistedModels > 0
+        ? '已生成、应用并同步到模型列表'
+        : '已生成并应用到当前页面'
+      : '已应用，请查看编译诊断'
+  )
+}
+
+async function persistGeneratedPwmModels(
+  generated: PwmGenerationResponse
+): Promise<number> {
+  const canonical = generated.compile?.canonical
+  if (!generated.valid || !canonical) return 0
+  const documents: Record<string, unknown>[] = []
+  if (generated.document_type === 'asset_model') {
+    documents.push(canonical)
+  } else if (generated.document_type === 'scene_layout') {
+    const definitions = Array.isArray(canonical.asset_definitions)
+      ? canonical.asset_definitions
+      : []
+    for (const definition of definitions) {
+      if (
+        definition &&
+        typeof definition === 'object' &&
+        definition.document_type === 'asset_model'
+      ) {
+        documents.push(definition as Record<string, unknown>)
+      }
+    }
+  }
+  let saved = 0
+  for (const document of documents) {
+    try {
+      const response = await pwmApi.saveDocument(document)
+      if (response.code === 0 && response.data?.valid) {
+        saved += 1
+      }
+    } catch {
+      // Generation remains applied even if draft persistence is unavailable.
+    }
+  }
+  return saved
 }
 
 function isEditPrompt(message: string): boolean {

@@ -222,20 +222,54 @@
       <article class="panel drafts-panel">
         <header class="panel-header">
           <div>
-            <h2>已保存草稿</h2>
-            <p>后端仅保存严格 JSON 和规范化模型</p>
+            <h2>模型列表</h2>
+            <p>内置模板与自定义模型；AI 生成通过编译后自动持久化入库</p>
           </div>
-          <el-button text :icon="Refresh" :loading="draftsLoading" @click="loadDrafts">
-            刷新
-          </el-button>
+          <div class="model-list-actions">
+            <el-tag size="small" effect="plain">{{ modelCount }}</el-tag>
+            <el-button
+              type="primary"
+              plain
+              size="small"
+              :icon="Plus"
+              :loading="creatingModel"
+              @click="createNewModel"
+            >
+              新增模型
+            </el-button>
+            <el-button text :icon="Refresh" :loading="draftsLoading" @click="loadDrafts">
+              刷新
+            </el-button>
+          </div>
         </header>
 
-        <div v-if="drafts.length" class="draft-list">
+        <div v-if="modelCount" class="draft-list">
           <button
-            v-for="draft in drafts"
-            :key="draft.id"
+            v-for="template in catalogTemplates"
+            :key="`template-${template.key}`"
             type="button"
             class="draft-item"
+            :class="{ active: activeTemplate?.key === template.key }"
+            @click="applyTemplate(template)"
+          >
+            <span class="draft-icon">
+              <el-icon><Document /></el-icon>
+            </span>
+            <span class="draft-copy">
+              <strong>{{ template.title }}</strong>
+              <small>{{ template.description }}</small>
+            </span>
+            <span class="draft-meta">
+              <el-tag size="small" type="info" effect="plain">内置模板</el-tag>
+              <small>{{ template.asset_ref }}</small>
+            </span>
+          </button>
+          <button
+            v-for="draft in customDrafts"
+            :key="`draft-${draft.id}`"
+            type="button"
+            class="draft-item"
+            :class="{ active: draft.document_key === currentDocumentKey }"
             @click="loadDraft(draft)"
           >
             <span class="draft-icon">
@@ -246,12 +280,12 @@
               <small>{{ draft.document_key }} · {{ draft.version }}</small>
             </span>
             <span class="draft-meta">
-              <el-tag size="small" type="info" effect="plain">{{ draft.status }}</el-tag>
+              <el-tag size="small" type="success" effect="plain">自定义模型</el-tag>
               <small>{{ formatDateTime(draft.updated_at) }}</small>
             </span>
           </button>
         </div>
-        <el-empty v-else description="还没有保存的 PWM 草稿" :image-size="64" />
+        <el-empty v-else description="暂无可用模型" :image-size="64" />
       </article>
     </section>
   </div>
@@ -259,11 +293,12 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useStore } from 'vuex'
 import {
   CircleCheck,
   Document,
+  Plus,
   Refresh,
   Upload,
   VideoPlay
@@ -305,9 +340,26 @@ const validating = ref(false)
 const compiling = ref(false)
 const draftsLoading = ref(false)
 const saving = ref(false)
+const creatingModel = ref(false)
 let initialized = false
 
 const lineCount = computed(() => Math.max(1, source.value.split(/\r?\n/).length))
+const catalogTemplates = computed(() => catalog.value?.templates || [])
+const customDrafts = computed(() => {
+  const builtinKeys = new Set(
+    catalogTemplates.value.map(
+      (template) => `${template.asset_ref}@${template.asset_version}`
+    )
+  )
+  return drafts.value.filter(
+    (draft) => !builtinKeys.has(`${draft.document_key}@${draft.version}`)
+  )
+})
+const modelCount = computed(() => catalogTemplates.value.length + customDrafts.value.length)
+const currentDocumentKey = computed(() => {
+  const canonical = compileResult.value?.canonical as Record<string, unknown> | undefined
+  return String(canonical?.id || '')
+})
 const metrics = computed(() => compileResult.value?.metrics)
 const validCount = computed(
   () => diagnostics.value.filter((item) => item.severity === 'error').length
@@ -389,6 +441,7 @@ watch(
     selectedPrimitiveId.value = ''
     previewKey.value += 1
     syncCurrentDocument(artifact.compile)
+    void loadDrafts()
   }
 )
 
@@ -494,7 +547,7 @@ async function validateModel(): Promise<void> {
   }
 }
 
-async function compileModel(): Promise<void> {
+async function compileModel(announce = true): Promise<void> {
   if (!source.value.trim()) {
     ElMessage.warning('请输入 PWM JSONC 模型')
     return
@@ -512,10 +565,12 @@ async function compileModel(): Promise<void> {
     selectedPrimitiveId.value = ''
     previewKey.value += 1
     syncCurrentDocument(response.data)
-    if (response.data.valid) {
-      ElMessage.success('模型编译完成')
-    } else {
-      ElMessage.error(`编译失败，共 ${validCount.value} 个错误`)
+    if (announce) {
+      if (response.data.valid) {
+        ElMessage.success('模型编译完成')
+      } else {
+        ElMessage.error(`编译失败，共 ${validCount.value} 个错误`)
+      }
     }
   } catch (error) {
     diagnostics.value = [
@@ -580,6 +635,142 @@ async function loadDraft(draft: PwmDraft): Promise<void> {
   validatedSource.value = ''
   selectedPrimitiveId.value = ''
   await compileModel()
+}
+
+async function createNewModel(): Promise<void> {
+  if (creatingModel.value) return
+  let modelName = ''
+  try {
+    const result = await ElMessageBox.prompt(
+      '请输入新模型名称，创建后可继续编辑 JSONC 或交给 AI 完善。',
+      '新增模型',
+      {
+        confirmButtonText: '创建',
+        cancelButtonText: '取消',
+        inputValue: '未命名模型',
+        inputPlaceholder: '例如：六轴机械臂',
+        inputValidator: (value: string) =>
+          Boolean(value && value.trim()) || '模型名称不能为空'
+      }
+    )
+    modelName = String(result.value || '').trim()
+  } catch {
+    return
+  }
+  creatingModel.value = true
+  try {
+    const suffix = Date.now().toString(36)
+    activeTemplate.value = null
+    selectedTemplateKey.value = ''
+    source.value = JSON.stringify(
+      createStarterModel(`kv.ai:custom_model.${suffix}`, modelName),
+      null,
+      2
+    )
+    compileResult.value = null
+    diagnostics.value = []
+    compiledSource.value = ''
+    validatedSource.value = ''
+    selectedPrimitiveId.value = ''
+    await nextTick()
+    await compileModel(false)
+    if (!compileResult.value?.valid || !compileResult.value.canonical) {
+      ElMessage.error('新模型基础结构编译失败，请检查诊断')
+      return
+    }
+    const response = await pwmApi.saveDocument(compileResult.value.canonical)
+    if (!isApiSuccess(response) || !response.data.valid || !response.data.document) {
+      ElMessage.error('模型已生成，但保存到模型列表失败')
+      return
+    }
+    await loadDrafts()
+    ElMessage.success(`模型“${modelName}”已创建并加入模型列表`)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '新增模型失败')
+  } finally {
+    creatingModel.value = false
+  }
+}
+
+function createStarterModel(id: string, displayName: string): Record<string, unknown> {
+  return {
+    $schema: '/device/pwm/schema',
+    language: 'pwm/1.0',
+    document_type: 'asset_model',
+    id,
+    version: '1.0.0',
+    display_name: displayName,
+    physical_world: {
+      schema_version: '1.0',
+      domain: 'manufacturing',
+      category: 'custom_model',
+      summary: `${displayName}，可在模型工作台继续编辑或让 AI 完善`,
+      tags: ['自定义模型'],
+      form: {
+        shape: 'custom_equipment',
+        dimensions: {
+          length_mm: 1200,
+          width_mm: 800,
+          height_mm: 1000
+        },
+        material: '钢及工业型材',
+        color: '#64748b',
+        mounting: 'floor',
+        layout: {
+          footprint: { shape: 'rectangle' },
+          anchor: 'bottom_center',
+          default_rotation_deg: { x: 0, y: 0, z: 0 },
+          clearance_mm: {
+            front: 500,
+            back: 300,
+            left: 300,
+            right: 300,
+            top: 300,
+            bottom: 0
+          }
+        }
+      },
+      components: [
+        {
+          key: 'body',
+          name: '主体',
+          kind: 'structure',
+          quantity: 1,
+          visual_nodes: ['body']
+        }
+      ]
+    },
+    geometry: {
+      mode: 'procedural',
+      materials: {
+        default: {
+          color: '#64748b',
+          metalness: 0.25,
+          roughness: 0.55
+        }
+      },
+      primitives: [
+        {
+          id: 'body',
+          shape: 'box',
+          size_mm: { x: 1200, y: 800, z: 1000 },
+          transform: {
+            translate_mm: { x: 0, y: 0, z: 500 },
+            rotate_euler_deg: { x: 0, y: 0, z: 0 }
+          },
+          material_ref: 'default'
+        }
+      ]
+    },
+    capabilities: {
+      properties: [],
+      actions: [],
+      events: []
+    },
+    render_bindings: [],
+    extensions: {},
+    annotations: []
+  }
 }
 
 function rebuildPreviewKey(): void {
@@ -957,6 +1148,13 @@ function formatDateTime(value?: string): string {
   padding: 0 10px 4px;
 }
 
+.model-list-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
 .draft-item {
   display: flex;
   width: 100%;
@@ -971,8 +1169,13 @@ function formatDateTime(value?: string): string {
   cursor: pointer;
 }
 
-.draft-item:hover {
+.draft-item:hover,
+.draft-item.active {
   background: #f7fbfa;
+}
+
+.draft-item.active {
+  box-shadow: inset 3px 0 0 #0f766e;
 }
 
 .draft-icon {

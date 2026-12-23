@@ -453,7 +453,7 @@ const templates = computed<LibraryAsset[]>(() => {
     })
   }
   for (const draft of assetDrafts.value) {
-    const asset = assetFromCanonical(draft.canonical, 'AI 草稿')
+    const asset = assetFromCanonical(draft.canonical, '已保存模型')
     if (asset) append(asset)
   }
   const generated = store.getters.getPwmArtifact as PwmArtifact | null
@@ -506,6 +506,7 @@ watch(
     compileResult.value = artifact.compile
     diagnostics.value = artifact.compile.diagnostics || []
     syncCurrentDocument(artifact.compile)
+    void refreshDrafts()
   }
 )
 
