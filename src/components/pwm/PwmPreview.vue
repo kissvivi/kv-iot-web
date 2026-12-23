@@ -3,6 +3,7 @@
     <div class="preview-hud">
       <span class="hud-chip hud-chip-primary">Three.js</span>
       <span v-if="manifest" class="hud-chip">{{ manifest.source_version }}</span>
+      <span v-else-if="layout" class="hud-chip">{{ layout.source_version }}</span>
       <span v-if="selectedId" class="hud-chip hud-chip-selected">
         已选：{{ selectedId }}
       </span>
@@ -21,7 +22,10 @@
       <span>正在编译三维模型</span>
     </div>
 
-    <div v-else-if="!manifest || !manifest.primitives.length" class="preview-state">
+    <div
+      v-else-if="!(manifest?.primitives.length) && !(layout?.nodes?.length)"
+      class="preview-state"
+    >
       <strong>暂无三维预览</strong>
       <span>输入 PWM JSONC 并点击“校验并编译”</span>
     </div>
@@ -37,6 +41,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type {
+  PwmLayoutManifest,
   PwmManifestPort,
   PwmPrimitive,
   PwmSceneManifest,
@@ -46,10 +51,12 @@ import type {
 const props = withDefaults(
   defineProps<{
     manifest?: PwmSceneManifest | null
+    layout?: PwmLayoutManifest | null
     loading?: boolean
   }>(),
   {
     manifest: null,
+    layout: null,
     loading: false
   }
 )
@@ -83,7 +90,7 @@ onMounted(async () => {
 })
 
 watch(
-  () => props.manifest,
+  () => [props.manifest, props.layout],
   () => {
     buildModel()
   },
@@ -262,6 +269,10 @@ function buildModel(): void {
   clearModel()
   selectedId.value = ''
   emit('select', '')
+  if (props.layout?.nodes?.length) {
+    buildLayout(props.layout)
+    return
+  }
   const manifest = props.manifest
   if (!manifest || !manifest.primitives.length) return
 
@@ -282,16 +293,65 @@ function buildModel(): void {
   fitCameraToModel(modelGroup)
 }
 
+function buildLayout(layout: PwmLayoutManifest): void {
+  if (!scene) return
+  modelGroup = new THREE.Group()
+  modelGroup.name = layout.source_id || 'pwm-layout'
+  for (const node of layout.nodes) {
+    const nodeGroup = new THREE.Group()
+    nodeGroup.name = node.id
+    nodeGroup.userData.instanceId = node.id
+    nodeGroup.position.copy(factoryToThree(node.position_mm))
+    nodeGroup.quaternion.copy(
+      factoryRotationToThreeQuaternion(node.rotation_euler_deg)
+    )
+    for (const primitive of node.manifest.primitives) {
+      const object = buildPrimitive(primitive, node.manifest, node.id)
+      if (object) nodeGroup.add(object)
+    }
+    if (node.manifest.ports?.length) {
+      nodeGroup.add(buildPorts(node.manifest.ports, node.id))
+    }
+    modelGroup.add(nodeGroup)
+  }
+  if (layout.connections?.length) {
+    modelGroup.add(buildConnections(layout))
+  }
+  scene.add(modelGroup)
+  fitCameraToModel(modelGroup)
+}
+
+function buildConnections(layout: PwmLayoutManifest): THREE.Group {
+  const group = new THREE.Group()
+  group.name = 'pwm-connections'
+  for (const connection of layout.connections ?? []) {
+    const points = [
+      factoryToThree(connection.from.position_mm),
+      factoryToThree(connection.to.position_mm)
+    ]
+    const geometry = new THREE.BufferGeometry().setFromPoints(points)
+    const line = new THREE.Line(
+      geometry,
+      new THREE.LineBasicMaterial({ color: 0x0f766e })
+    )
+    line.name = `connection:${connection.id}`
+    group.add(line)
+  }
+  return group
+}
+
 function buildPrimitive(
   primitive: PwmPrimitive,
-  manifest: PwmSceneManifest
+  manifest: PwmSceneManifest,
+  instanceId?: string
 ): THREE.Object3D | null {
   if (primitive.shape === 'group') {
     const group = new THREE.Group()
     group.name = primitive.id
+    if (instanceId) group.userData.instanceId = instanceId
     applyTransform(group, primitive)
     for (const child of primitive.children ?? []) {
-      const childObject = buildPrimitive(child, manifest)
+      const childObject = buildPrimitive(child, manifest, instanceId)
       if (childObject) group.add(childObject)
     }
     return group
@@ -317,6 +377,7 @@ function buildPrimitive(
   const mesh = new THREE.Mesh(geometry, material)
   mesh.name = primitive.id
   mesh.userData.primitiveId = primitive.id
+  if (instanceId) mesh.userData.instanceId = instanceId
   mesh.castShadow = false
   mesh.receiveShadow = false
   applyTransform(mesh, primitive)
@@ -399,7 +460,7 @@ function createGeometry(primitive: PwmPrimitive): THREE.BufferGeometry | null {
   }
 }
 
-function buildPorts(ports: PwmManifestPort[]): THREE.Group {
+function buildPorts(ports: PwmManifestPort[], instanceId?: string): THREE.Group {
   const group = new THREE.Group()
   group.name = 'pwm-ports'
   for (const port of ports) {
@@ -422,6 +483,7 @@ function buildPorts(ports: PwmManifestPort[]): THREE.Group {
     marker.position.copy(position)
     marker.name = `port:${port.key}`
     marker.userData.portKey = port.key
+    if (instanceId) marker.userData.instanceId = instanceId
     group.add(marker)
 
     const normal = factoryDirectionToThree(port.normal)
@@ -435,6 +497,7 @@ function buildPorts(ports: PwmManifestPort[]): THREE.Group {
         0.08
       )
       arrow.userData.portKey = port.key
+      if (instanceId) arrow.userData.instanceId = instanceId
       group.add(arrow)
     }
   }
@@ -529,8 +592,19 @@ function pickModel(event: PointerEvent): void {
     emit('select', '')
     return
   }
-  selectedId.value = String(hit.object.userData.primitiveId)
-  selectionHelper = new THREE.BoxHelper(hit.object, 0x0f766e)
+  let selectionTarget: THREE.Object3D = hit.object
+  let instanceId = ''
+  let current: THREE.Object3D | null = hit.object
+  while (current) {
+    if (typeof current.userData.instanceId === 'string') {
+      instanceId = current.userData.instanceId
+      selectionTarget = current
+      break
+    }
+    current = current.parent
+  }
+  selectedId.value = instanceId || String(hit.object.userData.primitiveId)
+  selectionHelper = new THREE.BoxHelper(selectionTarget, 0x0f766e)
   ;(selectionHelper.material as THREE.LineBasicMaterial).transparent = true
   ;(selectionHelper.material as THREE.LineBasicMaterial).opacity = 0.9
   helperGroup?.add(selectionHelper)

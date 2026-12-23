@@ -113,7 +113,39 @@ export interface PwmCompileResult {
   diagnostics: PwmDiagnostic[]
   canonical?: Record<string, unknown>
   manifest?: PwmSceneManifest
+  layout?: PwmLayoutManifest
   metrics: PwmCompileMetrics
+}
+
+export interface PwmLayoutManifest {
+  language: string
+  document_type: string
+  source_id: string
+  source_version: string
+  display_name: string
+  coordinate_system: string
+  space_ref: string
+  nodes: PwmLayoutNode[]
+  connections?: Array<{
+    id: string
+    kind: string
+    routing: string
+    from: { instance_ref: string; port_ref: string; position_mm: PwmVec3 }
+    to: { instance_ref: string; port_ref: string; position_mm: PwmVec3 }
+  }>
+  zones?: Array<Record<string, unknown>>
+  layers?: Array<Record<string, unknown>>
+  view?: Record<string, unknown>
+}
+
+export interface PwmLayoutNode {
+  id: string
+  asset_ref: string
+  asset_version: string
+  layer_key?: string
+  position_mm: PwmVec3
+  rotation_euler_deg: PwmVec3
+  manifest: PwmSceneManifest
 }
 
 export interface PwmGeneratorMetadata {
@@ -128,6 +160,8 @@ export interface PwmGeneratorMetadata {
 export interface PwmTemplateMetadata {
   key: string
   version: string
+  asset_ref: string
+  asset_version: string
   title: string
   domain: string
   category: string

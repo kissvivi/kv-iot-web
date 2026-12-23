@@ -1,5 +1,6 @@
 import { request } from '../http'
 import type { ApiResponse } from './types'
+import type { PwmCompileResult } from './pwm'
 
 export interface AgentSession {
   ID?: number
@@ -147,6 +148,20 @@ export interface UpdateAgentSettingsInput {
   clear_api_key?: boolean
 }
 
+export interface PwmGenerationResponse {
+  document_type: string
+  provider: string
+  model?: string
+  summary: string
+  source: string
+  assumptions: string[]
+  questions: string[]
+  thinking: string[]
+  attempts: number
+  valid: boolean
+  compile?: PwmCompileResult
+}
+
 const baseURL = '/agent'
 
 export interface CreateAgentSessionInput {
@@ -235,6 +250,21 @@ const agentApi = {
       url: `${baseURL}/settings`,
       method: 'put',
       data: params
+    })
+  },
+
+  generatePWM(
+    prompt: string,
+    documentType: 'asset_model' | 'scene_layout' = 'asset_model'
+  ): Promise<ApiResponse<PwmGenerationResponse>> {
+    return request<PwmGenerationResponse>({
+      url: `${baseURL}/pwm/generate`,
+      method: 'post',
+      data: {
+        prompt,
+        document_type: documentType
+      },
+      timeout: 150000
     })
   }
 }

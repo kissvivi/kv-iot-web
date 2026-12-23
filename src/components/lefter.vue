@@ -48,6 +48,10 @@
     </el-menu-item>
 
     <div v-if="!collapsed" class="nav-caption nav-caption-spaced">数字孪生</div>
+    <el-menu-item index="/layout/twin/scene">
+      <el-icon><OfficeBuilding /></el-icon>
+      <template #title>工厂场景建模</template>
+    </el-menu-item>
     <el-menu-item index="/layout/twin/modeler">
       <el-icon><MagicStick /></el-icon>
       <template #title>PWM 模型工作台</template>
@@ -93,6 +97,7 @@ import {
   MagicStick,
   Monitor,
   Odometer,
+  OfficeBuilding,
   Tickets,
   User
 } from '@element-plus/icons-vue'

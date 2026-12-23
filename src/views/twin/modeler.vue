@@ -41,6 +41,53 @@
       </template>
     </PageHeader>
 
+    <section class="ai-panel">
+      <div class="ai-panel-copy">
+        <span class="ai-mark">AI</span>
+        <div>
+          <strong>自然语言生成物理世界模型</strong>
+          <small>描述设备、尺寸、接口和动态能力，生成可继续编辑的 PWM JSONC</small>
+        </div>
+      </div>
+      <div class="ai-panel-control">
+        <el-input
+          v-model="aiPrompt"
+          placeholder="例如：生成一台 2600×2200×2800 的加工中心，带主轴运行和 Modbus TCP 接口"
+          clearable
+          @keydown.enter.prevent="generateFromNaturalLanguage"
+        >
+          <template #prefix>
+            <el-icon><MagicStick /></el-icon>
+          </template>
+        </el-input>
+        <el-button
+          type="primary"
+          :icon="MagicStick"
+          :loading="aiGenerating"
+          :disabled="!aiPrompt.trim()"
+          @click="generateFromNaturalLanguage"
+        >
+          自然语言生成
+        </el-button>
+      </div>
+      <div class="ai-examples">
+        <span>示例：</span>
+        <button
+          v-for="example in aiExamples"
+          :key="example"
+          type="button"
+          @click="aiPrompt = example"
+        >
+          {{ example }}
+        </button>
+      </div>
+      <div v-if="aiSummary" class="ai-result">
+        <el-tag type="success" size="small" effect="light">生成完成</el-tag>
+        <span>{{ aiSummary }}</span>
+        <small v-if="aiAssumptions.length">{{ aiAssumptions.join('；') }}</small>
+      </div>
+    </section>
+
     <el-alert
       v-if="pageError"
       :title="pageError"
@@ -263,12 +310,14 @@ import { ElMessage } from 'element-plus'
 import {
   CircleCheck,
   Document,
+  MagicStick,
   Refresh,
   Upload,
   VideoPlay
 } from '@element-plus/icons-vue'
 import PageHeader from '../../components/PageHeader.vue'
 import PwmPreview from '../../components/pwm/PwmPreview.vue'
+import agentApi from '../../services/api/agent'
 import pwmApi from '../../services/api/pwm'
 import type {
   PwmCatalog,
@@ -285,6 +334,14 @@ const DEFAULT_SOURCE = `{
 }`
 
 const source = ref(DEFAULT_SOURCE)
+const aiPrompt = ref('')
+const aiGenerating = ref(false)
+const aiSummary = ref('')
+const aiAssumptions = ref<string[]>([])
+const aiExamples = [
+  '生成一台 2600×2200×2800 的加工中心，带主轴运行和 Modbus TCP 接口',
+  '生成一台 1100×900×2100 的乘客电梯，需要楼层和门状态监听'
+]
 const lineRailRef = ref<HTMLDivElement>()
 const catalog = ref<PwmCatalog | null>(null)
 const selectedTemplateKey = ref('')
@@ -466,6 +523,56 @@ async function validateModel(): Promise<void> {
   }
 }
 
+async function generateFromNaturalLanguage(): Promise<void> {
+  const prompt = aiPrompt.value.trim()
+  if (!prompt) return
+  aiGenerating.value = true
+  aiSummary.value = ''
+  aiAssumptions.value = []
+  try {
+    const response = await agentApi.generatePWM(prompt, 'asset_model')
+    if (!isApiSuccess(response)) {
+      throw new Error(response?.msg || 'AI 生成失败')
+    }
+    const generated = response.data
+    activeTemplate.value = null
+    selectedTemplateKey.value = ''
+    source.value = generated.source
+    aiSummary.value = generated.summary
+    aiAssumptions.value = generated.assumptions || []
+    selectedPrimitiveId.value = ''
+    if (generated.compile) {
+      compileResult.value = generated.compile
+      diagnostics.value = generated.compile.diagnostics || []
+      compiledSource.value = generated.source
+      validatedSource.value = generated.source
+      previewKey.value += 1
+    } else {
+      compileResult.value = null
+      diagnostics.value = []
+      await compileModel()
+    }
+    if (generated.valid) {
+      ElMessage.success('自然语言模型已生成并编译')
+    } else {
+      ElMessage.warning('模型已生成，但仍有编译诊断需要处理')
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'AI 生成失败'
+    ElMessage.error(message)
+    diagnostics.value = [
+      {
+        severity: 'error',
+        code: 'PWM_AI_GENERATE_FAILED',
+        path: '/',
+        message
+      }
+    ]
+  } finally {
+    aiGenerating.value = false
+  }
+}
+
 async function compileModel(): Promise<void> {
   if (!source.value.trim()) {
     ElMessage.warning('请输入 PWM JSONC 模型')
@@ -600,6 +707,106 @@ function formatDateTime(value?: string): string {
 
 .page-alert {
   margin-bottom: 14px;
+}
+
+.ai-panel {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.7fr) minmax(360px, 1.3fr);
+  align-items: center;
+  gap: 12px 18px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid #cfe9df;
+  border-radius: 8px;
+  background: linear-gradient(105deg, #f3fbf7 0%, #ffffff 58%);
+}
+
+.ai-panel-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ai-mark {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  background: #0f766e;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ai-panel-copy div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-panel-copy strong {
+  color: #172033;
+  font-size: 13px;
+}
+
+.ai-panel-copy small {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ai-panel-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.ai-examples {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  color: #64748b;
+  font-size: 10px;
+}
+
+.ai-examples button {
+  max-width: 250px;
+  overflow: hidden;
+  padding: 2px 7px;
+  border: 1px solid #dbe7e2;
+  border-radius: 4px;
+  background: #fff;
+  color: #0f766e;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ai-examples button:hover {
+  border-color: #8dd2ba;
+  background: #f0fdf4;
+}
+
+.ai-result {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+  color: #334155;
+  font-size: 11px;
+}
+
+.ai-result small {
+  color: #64748b;
 }
 
 .template-select {
@@ -979,6 +1186,15 @@ function formatDateTime(value?: string): string {
 }
 
 @media (max-width: 1180px) {
+  .ai-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .ai-examples,
+  .ai-result {
+    grid-column: 1;
+  }
+
   .metric-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1005,6 +1221,10 @@ function formatDateTime(value?: string): string {
 }
 
 @media (max-width: 720px) {
+  .ai-panel-control {
+    grid-template-columns: 1fr;
+  }
+
   .template-select {
     width: 100%;
   }

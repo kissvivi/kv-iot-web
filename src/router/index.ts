@@ -161,6 +161,16 @@ const routes: RouteRecordRaw[] = [
         }
       },
       {
+        path: 'twin/scene',
+        name: 'factoryScene',
+        component: () => import('../views/twin/scene.vue'),
+        meta: {
+          title: '工厂场景建模',
+          section: '数字孪生',
+          requiresAuth: true
+        }
+      },
+      {
         path: 'twin/modeler',
         name: 'pwmModeler',
         component: () => import('../views/twin/modeler.vue'),
