@@ -505,6 +505,7 @@ watch(
     selectedId.value = ''
     compileResult.value = artifact.compile
     diagnostics.value = artifact.compile.diagnostics || []
+    syncCurrentDocument(artifact.compile)
   }
 )
 
@@ -667,9 +668,11 @@ async function compileScene(): Promise<void> {
     }
     compileResult.value = response.data
     diagnostics.value = response.data.diagnostics || []
+    syncCurrentDocument(response.data)
   } catch (error) {
     const message = error instanceof Error ? error.message : '场景编译失败'
     compileResult.value = null
+    store.commit('setPwmCurrentDocument', null)
     diagnostics.value = [
       {
         severity: 'error',
@@ -681,6 +684,19 @@ async function compileScene(): Promise<void> {
   } finally {
     compiling.value = false
   }
+}
+
+function syncCurrentDocument(result?: PwmCompileResult | null): void {
+  const canonical = result?.canonical
+  if (!result?.valid || !canonical || canonical.document_type !== 'scene_layout') {
+    store.commit('setPwmCurrentDocument', null)
+    return
+  }
+  store.commit('setPwmCurrentDocument', {
+    documentType: 'scene_layout',
+    document: JSON.parse(JSON.stringify(canonical)) as Record<string, unknown>,
+    displayName: String(canonical.display_name || '')
+  })
 }
 
 function scheduleCompile(): void {

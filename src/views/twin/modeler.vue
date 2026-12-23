@@ -388,8 +388,15 @@ watch(
     validatedSource.value = artifact.source
     selectedPrimitiveId.value = ''
     previewKey.value += 1
+    syncCurrentDocument(artifact.compile)
   }
 )
+
+watch([source, compiledSource], ([current, compiled]) => {
+  if (current !== compiled) {
+    store.commit('setPwmCurrentDocument', null)
+  }
+})
 
 async function initialize(): Promise<void> {
   if (initialized) {
@@ -504,6 +511,7 @@ async function compileModel(): Promise<void> {
     validatedSource.value = source.value
     selectedPrimitiveId.value = ''
     previewKey.value += 1
+    syncCurrentDocument(response.data)
     if (response.data.valid) {
       ElMessage.success('模型编译完成')
     } else {
@@ -522,6 +530,19 @@ async function compileModel(): Promise<void> {
   } finally {
     compiling.value = false
   }
+}
+
+function syncCurrentDocument(result?: PwmCompileResult | null): void {
+  const canonical = result?.canonical
+  if (!result?.valid || !canonical || canonical.document_type !== 'asset_model') {
+    store.commit('setPwmCurrentDocument', null)
+    return
+  }
+  store.commit('setPwmCurrentDocument', {
+    documentType: 'asset_model',
+    document: JSON.parse(JSON.stringify(canonical)) as Record<string, unknown>,
+    displayName: String(canonical.display_name || '')
+  })
 }
 
 async function saveDraft(): Promise<void> {

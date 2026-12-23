@@ -439,6 +439,7 @@ import {
   Warning
 } from '@element-plus/icons-vue'
 import agentApi from '../../services/api/agent'
+import pwmApi from '../../services/api/pwm'
 import type {
   AgentDocument,
   AgentMessage,
@@ -447,12 +448,14 @@ import type {
   AgentSession
 } from '../../services/api/agent'
 import { useStore } from 'vuex'
+import type { PwmCurrentDocument } from '../../store'
 
 const route = useRoute()
 const store = useStore()
 const visible = ref(false)
 const activeTab = ref<'chat' | 'plan'>('chat')
 const sessionId = ref(0)
+const activeStorageKey = ref('')
 const messages = ref<AgentMessage[]>([])
 const documents = ref<AgentDocument[]>([])
 const plan = ref<AgentPlan>()
@@ -488,6 +491,11 @@ const isPwmContext = computed(
 )
 const pwmDocumentType = computed<'asset_model' | 'scene_layout'>(() =>
   route.path.startsWith('/layout/twin/scene') ? 'scene_layout' : 'asset_model'
+)
+const sessionStorageKey = computed(() =>
+  isPwmContext.value
+    ? `kv-agent-pwm-session-${pwmDocumentType.value}`
+    : 'kv-agent-session-id'
 )
 const quickPrompts = computed(() =>
   isPwmContext.value
@@ -620,17 +628,11 @@ const canApply = computed(() => {
   )
 })
 
-watch(visible, async (open) => {
+watch([visible, sessionStorageKey], async ([open, key]) => {
   if (!open) return
-  if (isPwmContext.value) {
-    activeTab.value = 'chat'
-    return
-  }
-  if (sessionId.value) return
-  const saved = Number(localStorage.getItem('kv-agent-session-id') || 0)
-  if (saved > 0) {
-    await loadSession(saved)
-  }
+  activeTab.value = 'chat'
+  if (activeStorageKey.value === key) return
+  await restoreContextSession(key)
 })
 
 function open(): void {
@@ -639,35 +641,62 @@ function open(): void {
 }
 
 function newSession(): void {
+  const key = sessionStorageKey.value
   sessionId.value = 0
+  activeStorageKey.value = key
   messages.value = []
   documents.value = []
   plan.value = undefined
   errorMessage.value = ''
   draftMessage.value = ''
   activeTab.value = 'chat'
-  localStorage.removeItem('kv-agent-session-id')
+  localStorage.removeItem(key)
   store.commit('clearPwmArtifact')
 }
 
 async function ensureSession(): Promise<number> {
   if (sessionId.value > 0) return sessionId.value
+  const key = sessionStorageKey.value
+  const title = isPwmContext.value
+    ? pwmDocumentType.value === 'scene_layout'
+      ? '新的场景任务'
+      : '新的模型任务'
+    : '新的配置任务'
   const response = await agentApi.createSession({
-    title: '新的配置任务',
+    title,
     context: context.value
   })
   assertSuccess(response.code, response.msg)
   const session = response.data as AgentSession
   sessionId.value = sessionIdOf(session)
-  localStorage.setItem('kv-agent-session-id', String(sessionId.value))
+  activeStorageKey.value = key
+  localStorage.setItem(key, String(sessionId.value))
   return sessionId.value
 }
 
-async function loadSession(id: number): Promise<void> {
+async function restoreContextSession(key: string): Promise<void> {
+  activeStorageKey.value = key
+  sessionId.value = 0
+  messages.value = []
+  documents.value = []
+  plan.value = undefined
+  errorMessage.value = ''
+  const saved = Number(localStorage.getItem(key) || 0)
+  if (saved > 0) {
+    await loadSession(saved, key)
+  }
+}
+
+async function loadSession(
+  id: number,
+  key = sessionStorageKey.value
+): Promise<void> {
   try {
     const response = await agentApi.getSession(id)
     assertSuccess(response.code, response.msg)
     sessionId.value = id
+    activeStorageKey.value = key
+    localStorage.setItem(key, String(id))
     const loadedMessages = response.data.messages || []
     const lastAssistantIndex = [...loadedMessages]
       .map((message, index) => ({ message, index }))
@@ -687,11 +716,66 @@ async function loadSession(id: number): Promise<void> {
     })
     documents.value = response.data.documents || []
     plan.value = response.data.plan
+    if (isPwmContext.value) {
+      await restorePwmDocument(loadedMessages)
+    }
     if (plan.value) activeTab.value = 'plan'
     await scrollToBottom()
   } catch {
-    localStorage.removeItem('kv-agent-session-id')
+    localStorage.removeItem(key)
     sessionId.value = 0
+  }
+}
+
+async function restorePwmDocument(loadedMessages: AgentMessage[]): Promise<void> {
+  for (let index = loadedMessages.length - 1; index >= 0; index -= 1) {
+    const message = loadedMessages[index]
+    if (message.role !== 'assistant' || !message.metadata_json) continue
+    let metadata: Record<string, unknown>
+    try {
+      metadata = JSON.parse(message.metadata_json) as Record<string, unknown>
+    } catch {
+      continue
+    }
+    const documentType = String(metadata.pwm_document_type || '')
+    const document = metadata.pwm_document as Record<string, unknown> | undefined
+    if (
+      documentType !== pwmDocumentType.value ||
+      !document ||
+      document.document_type !== documentType
+    ) {
+      continue
+    }
+    try {
+      const compiled = await pwmApi.compile(JSON.stringify(document, null, 2))
+      if (!compiled.data?.valid || !compiled.data.canonical) return
+      const source = JSON.stringify(compiled.data.canonical, null, 2)
+      store.commit('setPwmArtifact', {
+        nonce: Date.now(),
+        documentType: documentType as 'asset_model' | 'scene_layout',
+        provider: String(metadata.provider || 'history'),
+        model: metadata.model ? String(metadata.model) : undefined,
+        summary: String(
+          compiled.data.canonical.display_name || document.display_name || '已恢复的 PWM 文档'
+        ),
+        source,
+        assumptions: [],
+        questions: [],
+        compile: compiled.data,
+        createdAt: Date.now()
+      })
+      store.commit('setPwmCurrentDocument', {
+        documentType: documentType as 'asset_model' | 'scene_layout',
+        document: JSON.parse(JSON.stringify(compiled.data.canonical)) as Record<
+          string,
+          unknown
+        >,
+        displayName: String(compiled.data.canonical.display_name || '')
+      })
+    } catch {
+      return
+    }
+    return
   }
 }
 
@@ -739,9 +823,27 @@ async function sendMessage(): Promise<void> {
 }
 
 async function sendPwmMessage(message: string): Promise<void> {
-  const response = await agentApi.generatePWM(message, pwmDocumentType.value)
+  const id = await ensureSession()
+  const current = store.getters.getPwmCurrentDocument as PwmCurrentDocument | null
+  const hasConversation = messages.value.some(
+    (item) => item.role === 'assistant'
+  )
+  const currentDocument =
+    current?.documentType === pwmDocumentType.value &&
+    !isExplicitNewPrompt(message) &&
+    (hasConversation || isEditPrompt(message))
+      ? current.document
+      : undefined
+  const response = await agentApi.generatePWM(message, pwmDocumentType.value, {
+    sessionId: id,
+    currentDocument
+  })
   assertSuccess(response.code, response.msg)
   const generated = response.data
+  if (generated.session_id && generated.session_id !== sessionId.value) {
+    sessionId.value = generated.session_id
+    localStorage.setItem(sessionStorageKey.value, String(generated.session_id))
+  }
   const diagnostics = generated.compile?.diagnostics || []
   const contentParts = [
     generated.summary || 'PWM 内容已生成',
@@ -778,7 +880,34 @@ async function sendPwmMessage(message: string): Promise<void> {
     compile: generated.compile,
     createdAt: Date.now()
   })
+  if (generated.compile?.canonical) {
+    store.commit('setPwmCurrentDocument', {
+      documentType: generated.document_type as 'asset_model' | 'scene_layout',
+      document: JSON.parse(
+        JSON.stringify(generated.compile.canonical)
+      ) as Record<string, unknown>,
+      displayName: String(generated.compile.canonical.display_name || '')
+    })
+  }
   ElMessage.success(generated.valid ? '已生成并应用到当前页面' : '已应用，请查看编译诊断')
+}
+
+function isEditPrompt(message: string): boolean {
+  const text = message.trim()
+  return (
+    /(当前|这个|这台|它|上述|刚才|继续|光滑|美化|细化|圆角|修改|调整|优化|不要变|保留)/.test(
+      text
+    ) ||
+    /^(再|请)?\s*(增加|新增|添加|删除|移除|去掉|改成|改为|把|将|移动|旋转|缩放)/.test(
+      text
+    )
+  )
+}
+
+function isExplicitNewPrompt(message: string): boolean {
+  return /^(请)?\s*(重新)?(生成|设计|创建|做)\s*(一台|一个|一种|一套|新的)|新建|重新生成|重新设计|从头|从零|换成|另一台|全新的/.test(
+    message.trim()
+  )
 }
 
 function usePrompt(prompt: string): void {

@@ -23,12 +23,19 @@ export interface PwmArtifact {
   createdAt: number
 }
 
+export interface PwmCurrentDocument {
+  documentType: 'asset_model' | 'scene_layout'
+  document: Record<string, unknown>
+  displayName?: string
+}
+
 export interface State {
   token: string | null
   username: string | null
   isLoggedIn: boolean
   claims: AuthClaims | null
   pwmArtifact: PwmArtifact | null
+  pwmCurrentDocument: PwmCurrentDocument | null
 }
 
 const storedClaims = readStoredClaims()
@@ -39,7 +46,8 @@ export default createStore<State>({
     username: storedClaims?.username || localStorage.getItem('username') || null,
     isLoggedIn: Boolean(storedClaims),
     claims: storedClaims,
-    pwmArtifact: null
+    pwmArtifact: null,
+    pwmCurrentDocument: null
   },
   mutations: {
     setToken(state, token: string) {
@@ -85,6 +93,9 @@ export default createStore<State>({
     },
     clearPwmArtifact(state) {
       state.pwmArtifact = null
+    },
+    setPwmCurrentDocument(state, document: PwmCurrentDocument | null) {
+      state.pwmCurrentDocument = document
     }
   },
   actions: {
@@ -97,6 +108,7 @@ export default createStore<State>({
     getUsername: (state) => state.username,
     getClaims: (state) => state.claims,
     getPwmArtifact: (state) => state.pwmArtifact,
+    getPwmCurrentDocument: (state) => state.pwmCurrentDocument,
     can: (state) => (permission?: string) =>
       hasPermission(state.claims, permission)
   }

@@ -150,6 +150,8 @@ export interface UpdateAgentSettingsInput {
 
 export interface PwmGenerationResponse {
   document_type: string
+  session_id?: number
+  message_id?: number
   provider: string
   model?: string
   summary: string
@@ -255,14 +257,20 @@ const agentApi = {
 
   generatePWM(
     prompt: string,
-    documentType: 'asset_model' | 'scene_layout' = 'asset_model'
+    documentType: 'asset_model' | 'scene_layout' = 'asset_model',
+    options?: {
+      sessionId?: number
+      currentDocument?: Record<string, unknown>
+    }
   ): Promise<ApiResponse<PwmGenerationResponse>> {
     return request<PwmGenerationResponse>({
       url: `${baseURL}/pwm/generate`,
       method: 'post',
       data: {
         prompt,
-        document_type: documentType
+        document_type: documentType,
+        session_id: options?.sessionId || 0,
+        current_document: options?.currentDocument
       },
       timeout: 150000
     })
