@@ -145,6 +145,7 @@ export interface PwmLayoutNode {
   layer_key?: string
   position_mm: PwmVec3
   rotation_euler_deg: PwmVec3
+  scale: PwmVec3
   manifest: PwmSceneManifest
 }
 

@@ -31,7 +31,7 @@
             <span class="agent-mark">AI</span>
             <strong>配置助手</strong>
           </div>
-          <p>通过自然语言或设备资料生成配置草案</p>
+          <p>{{ assistantDescription }}</p>
         </div>
         <div class="agent-header-actions" @pointerdown.stop @mousedown.stop>
           <el-tooltip v-if="canManage" content="API 与模型设置" placement="bottom">
@@ -66,12 +66,15 @@
       <div class="context-row">
         <span class="context-label">当前页面</span>
         <span class="context-value">{{ contextLabel }}</span>
-        <el-tag v-if="plan" size="small" effect="plain" type="success">
+        <el-tag v-if="isPwmContext" size="small" effect="plain" type="success">
+          PWM
+        </el-tag>
+        <el-tag v-else-if="plan" size="small" effect="plain" type="success">
           草案 v{{ plan.version }}
         </el-tag>
       </div>
 
-      <el-tabs v-if="plan" v-model="activeTab" class="agent-tabs" stretch>
+      <el-tabs v-if="plan && !isPwmContext" v-model="activeTab" class="agent-tabs" stretch>
         <el-tab-pane label="对话" name="chat" />
         <el-tab-pane label="配置草案" name="plan" />
       </el-tabs>
@@ -82,8 +85,14 @@
             <div class="empty-icon">
               <el-icon><MagicStick /></el-icon>
             </div>
-            <strong>描述要创建的产品或设备</strong>
-            <p>也可以先上传寄存器表、设备清单或协议文档。</p>
+            <strong>{{ isPwmContext ? '描述要生成的模型或工厂布局' : '描述要创建的产品或设备' }}</strong>
+            <p>
+              {{
+                isPwmContext
+                  ? '生成结果会自动应用到当前 PWM 工作台并执行编译预览。'
+                  : '也可以先上传寄存器表、设备清单或协议文档。'
+              }}
+            </p>
             <div class="prompt-list">
               <button
                 v-for="prompt in quickPrompts"
@@ -148,7 +157,9 @@
           <div v-if="busy" class="message-row assistant">
             <div class="message-avatar">AI</div>
             <div class="message-bubble typing">
-              <span class="typing-label">正在分析配置要求</span>
+              <span class="typing-label">
+                {{ isPwmContext ? '正在生成并编译 PWM 内容' : '正在分析配置要求' }}
+              </span>
               <span class="typing-dot" />
               <span class="typing-dot" />
               <span class="typing-dot" />
@@ -187,7 +198,7 @@
               :autosize="{ minRows: 2, maxRows: 6 }"
               resize="none"
               maxlength="4000"
-              placeholder="例如：按寄存器表创建一个 Modbus TCP 温湿度传感器产品"
+              :placeholder="composerPlaceholder"
               @keydown.enter.exact.prevent="sendMessage"
             />
             <el-button
@@ -197,13 +208,19 @@
               :disabled="!draftMessage.trim() || busy"
               @click="sendMessage"
             >
-              生成草案
+              {{
+                isPwmContext
+                  ? pwmDocumentType === 'scene_layout'
+                    ? '生成布局'
+                    : '生成模型'
+                  : '生成草案'
+              }}
             </el-button>
           </div>
         </footer>
       </section>
 
-      <section v-if="plan" v-show="activeTab === 'plan'" class="plan-body">
+      <section v-if="plan && !isPwmContext" v-show="activeTab === 'plan'" class="plan-body">
         <el-scrollbar class="plan-scroll">
           <div class="plan-summary">
             <div>
@@ -459,16 +476,50 @@ const settingsForm = reactive({
   clear_api_key: false
 })
 
-const quickPrompts = [
-  '创建一个 Modbus TCP 温湿度传感器产品',
-  '创建一个 MQTT 设备并配置温度上报',
-  '根据协议资料生成产品配置草案'
-]
-
 const userInitial = computed(() => (store.getters.getUsername || 'U').slice(0, 1).toUpperCase())
 const canManage = computed(() => store.getters.can('agent:admin'))
 const canUseAgent = computed(
   () => store.getters.can('agent:read') || store.getters.can('agent:write')
+)
+const isPwmContext = computed(
+  () =>
+    route.path.startsWith('/layout/twin/modeler') ||
+    route.path.startsWith('/layout/twin/scene')
+)
+const pwmDocumentType = computed<'asset_model' | 'scene_layout'>(() =>
+  route.path.startsWith('/layout/twin/scene') ? 'scene_layout' : 'asset_model'
+)
+const quickPrompts = computed(() =>
+  isPwmContext.value
+    ? pwmDocumentType.value === 'scene_layout'
+      ? [
+          '布置一个机加工车间，包含加工中心、输送线和冷水机组',
+          '创建一条生产线，放置加工中心、输送线和仓储货架'
+        ]
+      : [
+          '生成一台 3000×2400×2900 的加工中心，带 Modbus TCP 接口和主轴运行',
+          '生成一台自动平移门，包含门控器接口和门状态监听',
+          '生成一台 1100×900×2100 的乘客电梯，包含楼层和门状态监听'
+        ]
+    : [
+        '创建一个 Modbus TCP 温湿度传感器产品',
+        '创建一个 MQTT 设备并配置温度上报',
+        '根据协议资料生成产品配置草案'
+      ]
+)
+const assistantDescription = computed(() =>
+  isPwmContext.value
+    ? pwmDocumentType.value === 'scene_layout'
+      ? '用自然语言生成工厂三维布局并应用到场景建模页'
+      : '用自然语言生成物理世界模型并应用到 PWM 工作台'
+    : '通过自然语言或设备资料生成配置草案'
+)
+const composerPlaceholder = computed(() =>
+  isPwmContext.value
+    ? pwmDocumentType.value === 'scene_layout'
+      ? '例如：布置一个机加工车间，包含加工中心、输送线和冷水机组'
+      : '例如：生成一台 2600×2200×2800 的加工中心，带 Modbus TCP 接口'
+    : '例如：按寄存器表创建一个 Modbus TCP 温湿度传感器产品'
 )
 const context = computed(() => {
   const productMatch = route.path.match(/^\/layout\/product\/(\d+)/)
@@ -570,7 +621,12 @@ const canApply = computed(() => {
 })
 
 watch(visible, async (open) => {
-  if (!open || sessionId.value) return
+  if (!open) return
+  if (isPwmContext.value) {
+    activeTab.value = 'chat'
+    return
+  }
+  if (sessionId.value) return
   const saved = Number(localStorage.getItem('kv-agent-session-id') || 0)
   if (saved > 0) {
     await loadSession(saved)
@@ -591,6 +647,7 @@ function newSession(): void {
   draftMessage.value = ''
   activeTab.value = 'chat'
   localStorage.removeItem('kv-agent-session-id')
+  store.commit('clearPwmArtifact')
 }
 
 async function ensureSession(): Promise<number> {
@@ -648,6 +705,10 @@ async function sendMessage(): Promise<void> {
   draftMessage.value = ''
   await scrollToBottom()
   try {
+    if (isPwmContext.value) {
+      await sendPwmMessage(message)
+      return
+    }
     const id = await ensureSession()
     const response = await agentApi.chat(id, message)
     assertSuccess(response.code, response.msg)
@@ -675,6 +736,49 @@ async function sendMessage(): Promise<void> {
     sending.value = false
     await scrollToBottom()
   }
+}
+
+async function sendPwmMessage(message: string): Promise<void> {
+  const response = await agentApi.generatePWM(message, pwmDocumentType.value)
+  assertSuccess(response.code, response.msg)
+  const generated = response.data
+  const diagnostics = generated.compile?.diagnostics || []
+  const contentParts = [
+    generated.summary || 'PWM 内容已生成',
+    generated.valid
+      ? '已应用到当前页面并通过编译预览。'
+      : `已应用到当前页面，仍有 ${diagnostics.length} 条诊断需要处理。`
+  ]
+  if (generated.assumptions?.length) {
+    contentParts.push(`假设：${generated.assumptions.join('；')}`)
+  }
+  if (generated.questions?.length) {
+    contentParts.push(`待确认：${generated.questions.join('；')}`)
+  }
+  messages.value.push({
+    role: 'assistant',
+    content: contentParts.join('\n\n'),
+    thinking:
+      generated.thinking?.length
+        ? generated.thinking
+        : [
+            `生成方式：${generated.provider}${generated.model ? ` / ${generated.model}` : ''}`,
+            `编译尝试 ${generated.attempts} 次`
+          ]
+  })
+  store.commit('setPwmArtifact', {
+    nonce: Date.now(),
+    documentType: generated.document_type as 'asset_model' | 'scene_layout',
+    provider: generated.provider,
+    model: generated.model,
+    summary: generated.summary,
+    source: generated.source,
+    assumptions: generated.assumptions || [],
+    questions: generated.questions || [],
+    compile: generated.compile,
+    createdAt: Date.now()
+  })
+  ElMessage.success(generated.valid ? '已生成并应用到当前页面' : '已应用，请查看编译诊断')
 }
 
 function usePrompt(prompt: string): void {

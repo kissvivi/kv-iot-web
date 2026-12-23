@@ -20,52 +20,6 @@
       </template>
     </PageHeader>
 
-    <section class="ai-panel">
-      <div class="ai-panel-copy">
-        <span class="ai-mark">AI</span>
-        <div>
-          <strong>自然语言生成工厂布局</strong>
-          <small>描述设备种类和数量，自动生成可编辑的 scene_layout 场景初稿</small>
-        </div>
-      </div>
-      <div class="ai-panel-control">
-        <el-input
-          v-model="aiPrompt"
-          placeholder="例如：布置一个机加工车间，包含加工中心、输送线和冷水机组"
-          clearable
-          @keydown.enter.prevent="generateScene"
-        >
-          <template #prefix>
-            <el-icon><MagicStick /></el-icon>
-          </template>
-        </el-input>
-        <el-button
-          type="primary"
-          :icon="MagicStick"
-          :loading="aiGenerating"
-          :disabled="!aiPrompt.trim()"
-          @click="generateScene"
-        >
-          AI 生成布局
-        </el-button>
-      </div>
-      <div class="ai-examples">
-        <span>示例：</span>
-        <button
-          v-for="example in aiExamples"
-          :key="example"
-          type="button"
-          @click="aiPrompt = example"
-        >
-          {{ example }}
-        </button>
-      </div>
-      <div v-if="aiSummary" class="ai-result">
-        <el-tag type="success" size="small" effect="light">已生成</el-tag>
-        <span>{{ aiSummary }}</span>
-      </div>
-    </section>
-
     <el-alert
       v-if="pageError"
       :title="pageError"
@@ -135,6 +89,29 @@
             </p>
           </div>
           <div class="stage-actions">
+            <el-button-group class="transform-tools" aria-label="变换工具">
+              <el-button
+                :type="transformMode === 'translate' ? 'primary' : undefined"
+                :icon="Rank"
+                @click="transformMode = 'translate'"
+              >
+                移动
+              </el-button>
+              <el-button
+                :type="transformMode === 'rotate' ? 'primary' : undefined"
+                :icon="RefreshRight"
+                @click="transformMode = 'rotate'"
+              >
+                旋转
+              </el-button>
+              <el-button
+                :type="transformMode === 'scale' ? 'primary' : undefined"
+                :icon="FullScreen"
+                @click="transformMode = 'scale'"
+              >
+                缩放
+              </el-button>
+            </el-button-group>
             <el-tag v-if="compileResult?.valid" type="success" size="small" effect="light">
               编译通过
             </el-tag>
@@ -148,7 +125,11 @@
           <PwmPreview
             :layout="compileResult?.layout"
             :loading="compiling"
+            editable
+            :transform-mode="transformMode"
+            :selected-node-id="selectedId"
             @select="handleSelectInstance"
+            @transform="handleTransform"
           />
         </div>
       </article>
@@ -211,6 +192,42 @@
             <div class="quick-actions">
               <el-button size="small" @click="rotateSelected(-90)">-90°</el-button>
               <el-button size="small" @click="rotateSelected(90)">+90°</el-button>
+            </div>
+          </div>
+
+          <div class="inspector-section">
+            <label>实例缩放</label>
+            <div class="field-grid">
+              <el-input-number
+                v-model="selectedInstance.scale.x"
+                :min="0.1"
+                :max="10"
+                :step="0.05"
+                controls-position="right"
+                @change="scheduleCompile"
+              >
+                <template #prefix>X</template>
+              </el-input-number>
+              <el-input-number
+                v-model="selectedInstance.scale.y"
+                :min="0.1"
+                :max="10"
+                :step="0.05"
+                controls-position="right"
+                @change="scheduleCompile"
+              >
+                <template #prefix>Y</template>
+              </el-input-number>
+              <el-input-number
+                v-model="selectedInstance.scale.z"
+                :min="0.1"
+                :max="10"
+                :step="0.05"
+                controls-position="right"
+                @change="scheduleCompile"
+              >
+                <template #prefix>Z</template>
+              </el-input-number>
             </div>
           </div>
 
@@ -329,20 +346,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useStore } from 'vuex'
 import {
   CircleCheck,
   CopyDocument,
   Delete,
-  MagicStick,
+  FullScreen,
   Plus,
+  Rank,
   Refresh,
+  RefreshRight,
   Upload
 } from '@element-plus/icons-vue'
 import PageHeader from '../../components/PageHeader.vue'
 import PwmPreview from '../../components/pwm/PwmPreview.vue'
-import agentApi from '../../services/api/agent'
 import pwmApi from '../../services/api/pwm'
 import type {
   PwmCatalog,
@@ -353,6 +372,7 @@ import type {
   PwmVec3
 } from '../../services/api/pwm'
 import { isApiSuccess } from '../product/types'
+import type { PwmArtifact } from '../../store'
 
 interface SceneInstance {
   id: string
@@ -361,6 +381,7 @@ interface SceneInstance {
   layer_key: string
   position_mm: PwmVec3
   rotation_euler_deg: PwmVec3
+  scale: PwmVec3
 }
 
 interface SceneDocument {
@@ -386,19 +407,14 @@ const DEFAULT_SCENE_NAME = '工厂三维场景'
 const loading = ref(false)
 const compiling = ref(false)
 const saving = ref(false)
-const aiGenerating = ref(false)
 const pageError = ref('')
-const aiPrompt = ref('')
-const aiSummary = ref('')
-const aiExamples = [
-  '布置一个机加工车间，包含加工中心、输送线和冷水机组',
-  '创建一条生产线，放置加工中心、输送线和仓储货架'
-]
+const store = useStore()
 const catalog = ref<PwmCatalog | null>(null)
 const sceneDrafts = ref<PwmDraft[]>([])
 const compileResult = ref<PwmCompileResult | null>(null)
 const diagnostics = ref<PwmDiagnostic[]>([])
 const selectedId = ref('')
+const transformMode = ref<'translate' | 'rotate' | 'scale'>('translate')
 const sceneDoc = ref<SceneDocument>(createDefaultScene())
 let compileTimer = 0
 let initialized = false
@@ -420,6 +436,27 @@ const compileStatusLabel = computed(() => {
 onMounted(() => {
   void initialize()
 })
+
+watch(
+  () => store.getters.getPwmArtifact as PwmArtifact | null,
+  (artifact) => {
+    if (
+      !artifact ||
+      artifact.documentType !== 'scene_layout' ||
+      !artifact.compile
+    ) {
+      return
+    }
+    const canonical = artifact.compile.canonical as unknown as
+      | SceneDocument
+      | undefined
+    if (!canonical) return
+    sceneDoc.value = normalizeSceneDocument(canonical)
+    selectedId.value = ''
+    compileResult.value = artifact.compile
+    diagnostics.value = artifact.compile.diagnostics || []
+  }
+)
 
 function createDefaultScene(): SceneDocument {
   return {
@@ -451,6 +488,25 @@ function createDefaultScene(): SceneDocument {
     connections: [],
     extensions: {},
     annotations: []
+  }
+}
+
+function normalizeSceneDocument(canonical: SceneDocument): SceneDocument {
+  return {
+    ...createDefaultScene(),
+    ...canonical,
+    instances: Array.isArray(canonical.instances)
+      ? canonical.instances.map((item) => ({
+          ...item,
+          position_mm: { ...item.position_mm },
+          rotation_euler_deg: { ...item.rotation_euler_deg },
+          scale: {
+            x: item.scale?.x ?? 1,
+            y: item.scale?.y ?? 1,
+            z: item.scale?.z ?? 1
+          }
+        }))
+      : []
   }
 }
 
@@ -509,7 +565,8 @@ function addAsset(template: PwmTemplateMetadata): void {
     asset_version: template.asset_version,
     layer_key: layerForDomain(template.domain),
     position_mm: { x: index * 9000, y: 0, z: 0 },
-    rotation_euler_deg: { x: 0, y: 0, z: 0 }
+    rotation_euler_deg: { x: 0, y: 0, z: 0 },
+    scale: { x: 1, y: 1, z: 1 }
   }
   sceneDoc.value.instances.push(instance)
   selectedId.value = instance.id
@@ -556,6 +613,23 @@ function scheduleCompile(): void {
 
 function handleSelectInstance(instanceId: string): void {
   selectedId.value = instanceId
+}
+
+function handleTransform(payload: {
+  instanceId: string
+  positionMM: PwmVec3
+  rotationEulerDeg: PwmVec3
+  scale: PwmVec3
+}): void {
+  const instance = sceneDoc.value.instances.find(
+    (item) => item.id === payload.instanceId
+  )
+  if (!instance) return
+  instance.position_mm = { ...payload.positionMM }
+  instance.rotation_euler_deg = { ...payload.rotationEulerDeg }
+  instance.scale = { ...payload.scale }
+  selectedId.value = payload.instanceId
+  scheduleCompile()
 }
 
 function rotateSelected(delta: number): void {
@@ -629,62 +703,9 @@ async function saveScene(): Promise<void> {
 async function loadSavedScene(draft: PwmDraft): Promise<void> {
   const canonical = draft.canonical as unknown as SceneDocument
   if (!canonical || canonical.document_type !== 'scene_layout') return
-  sceneDoc.value = {
-    ...createDefaultScene(),
-    ...canonical,
-    instances: Array.isArray(canonical.instances)
-      ? canonical.instances.map((item) => ({
-          ...item,
-          position_mm: { ...item.position_mm },
-          rotation_euler_deg: { ...item.rotation_euler_deg }
-        }))
-      : []
-  }
+  sceneDoc.value = normalizeSceneDocument(canonical)
   selectedId.value = ''
   await compileScene()
-}
-
-async function generateScene(): Promise<void> {
-  const prompt = aiPrompt.value.trim()
-  if (!prompt) return
-  aiGenerating.value = true
-  aiSummary.value = ''
-  try {
-    const response = await agentApi.generatePWM(prompt, 'scene_layout')
-    if (!isApiSuccess(response)) {
-      throw new Error(response?.msg || 'AI 场景生成失败')
-    }
-    const generated = response.data
-    aiSummary.value = generated.summary
-    const canonical = generated.compile?.canonical as unknown as SceneDocument | undefined
-    if (canonical) {
-      sceneDoc.value = canonical
-      selectedId.value = ''
-      compileResult.value = generated.compile
-      diagnostics.value = generated.compile?.diagnostics || []
-      if (!generated.valid) {
-        ElMessage.warning('场景已生成，但仍有诊断需要处理')
-      } else {
-        ElMessage.success('AI 工厂布局已生成')
-      }
-    } else {
-      diagnostics.value = generated.compile?.diagnostics || []
-      throw new Error('AI 未返回可编译的场景')
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'AI 场景生成失败'
-    ElMessage.error(message)
-    diagnostics.value = [
-      {
-        severity: 'error',
-        code: 'PWM_SCENE_AI_FAILED',
-        path: '/',
-        message
-      }
-    ]
-  } finally {
-    aiGenerating.value = false
-  }
 }
 
 function uniqueInstanceId(base: string): string {
@@ -729,91 +750,6 @@ function assetSymbol(category: string): string {
 
 .page-alert {
   margin-bottom: 14px;
-}
-
-.ai-panel {
-  display: grid;
-  grid-template-columns: minmax(230px, 0.7fr) minmax(360px, 1.3fr);
-  align-items: center;
-  gap: 10px 18px;
-  margin-bottom: 14px;
-  padding: 14px 16px;
-  border: 1px solid #cfe9df;
-  border-radius: 8px;
-  background: linear-gradient(105deg, #f3fbf7 0%, #ffffff 58%);
-}
-
-.ai-panel-copy {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.ai-mark {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  flex: none;
-  place-items: center;
-  border-radius: 8px;
-  background: #0f766e;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.ai-panel-copy div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.ai-panel-copy strong {
-  font-size: 13px;
-}
-
-.ai-panel-copy small,
-.ai-examples,
-.ai-result {
-  color: #64748b;
-  font-size: 10px;
-}
-
-.ai-panel-control {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-}
-
-.ai-examples {
-  grid-column: 2;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.ai-examples button {
-  max-width: 280px;
-  overflow: hidden;
-  padding: 2px 7px;
-  border: 1px solid #dbe7e2;
-  border-radius: 4px;
-  background: #fff;
-  color: #0f766e;
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.ai-result {
-  grid-column: 2;
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .scene-workspace {
@@ -990,7 +926,16 @@ function assetSymbol(category: string): string {
 }
 
 .stage-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
   flex: none;
+}
+
+.transform-tools :deep(.el-button) {
+  padding: 7px 9px;
 }
 
 .stage-preview {
@@ -1186,15 +1131,6 @@ function assetSymbol(category: string): string {
 }
 
 @media (max-width: 1180px) {
-  .ai-panel {
-    grid-template-columns: 1fr;
-  }
-
-  .ai-examples,
-  .ai-result {
-    grid-column: 1;
-  }
-
   .scene-workspace {
     grid-template-columns: 210px minmax(380px, 1fr) 240px;
   }
@@ -1220,10 +1156,6 @@ function assetSymbol(category: string): string {
 }
 
 @media (max-width: 680px) {
-  .ai-panel-control {
-    grid-template-columns: 1fr;
-  }
-
   .scene-stage {
     height: 430px;
   }

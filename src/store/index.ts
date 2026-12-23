@@ -8,12 +8,27 @@ import {
   readStoredClaims,
   type AuthClaims
 } from '../utils/auth'
+import type { PwmCompileResult } from '../services/api/pwm'
+
+export interface PwmArtifact {
+  nonce: number
+  documentType: 'asset_model' | 'scene_layout'
+  provider: string
+  model?: string
+  summary: string
+  source: string
+  assumptions: string[]
+  questions: string[]
+  compile?: PwmCompileResult
+  createdAt: number
+}
 
 export interface State {
   token: string | null
   username: string | null
   isLoggedIn: boolean
   claims: AuthClaims | null
+  pwmArtifact: PwmArtifact | null
 }
 
 const storedClaims = readStoredClaims()
@@ -23,7 +38,8 @@ export default createStore<State>({
     token: localStorage.getItem('token') || null,
     username: storedClaims?.username || localStorage.getItem('username') || null,
     isLoggedIn: Boolean(storedClaims),
-    claims: storedClaims
+    claims: storedClaims,
+    pwmArtifact: null
   },
   mutations: {
     setToken(state, token: string) {
@@ -63,6 +79,12 @@ export default createStore<State>({
       state.claims = null
       state.isLoggedIn = false
       clearAuthStorage()
+    },
+    setPwmArtifact(state, artifact: PwmArtifact) {
+      state.pwmArtifact = artifact
+    },
+    clearPwmArtifact(state) {
+      state.pwmArtifact = null
     }
   },
   actions: {
@@ -74,6 +96,7 @@ export default createStore<State>({
     isAuthenticated: (state) => state.isLoggedIn,
     getUsername: (state) => state.username,
     getClaims: (state) => state.claims,
+    getPwmArtifact: (state) => state.pwmArtifact,
     can: (state) => (permission?: string) =>
       hasPermission(state.claims, permission)
   }

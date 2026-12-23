@@ -40,6 +40,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import type {
   PwmLayoutManifest,
   PwmManifestPort,
@@ -53,16 +54,30 @@ const props = withDefaults(
     manifest?: PwmSceneManifest | null
     layout?: PwmLayoutManifest | null
     loading?: boolean
+    editable?: boolean
+    transformMode?: 'translate' | 'rotate' | 'scale'
+    selectedNodeId?: string
   }>(),
   {
     manifest: null,
     layout: null,
-    loading: false
+    loading: false,
+    editable: false,
+    transformMode: 'translate',
+    selectedNodeId: ''
   }
 )
 
 const emit = defineEmits<{
   select: [primitiveId: string]
+  transform: [
+    payload: {
+      instanceId: string
+      positionMM: PwmVec3
+      rotationEulerDeg: PwmVec3
+      scale: PwmVec3
+    }
+  ]
 }>()
 
 const containerRef = ref<HTMLDivElement>()
@@ -73,6 +88,7 @@ let renderer: THREE.WebGLRenderer | null = null
 let scene: THREE.Scene | null = null
 let camera: THREE.PerspectiveCamera | null = null
 let controls: OrbitControls | null = null
+let transformControls: TransformControls | null = null
 let modelGroup: THREE.Group | null = null
 let helperGroup: THREE.Group | null = null
 let resizeObserver: ResizeObserver | null = null
@@ -95,6 +111,22 @@ watch(
     buildModel()
   },
   { deep: false }
+)
+
+watch(
+  () => props.transformMode,
+  (mode) => {
+    transformControls?.setMode(mode)
+  }
+)
+
+watch(
+  () => props.selectedNodeId,
+  (nodeId) => {
+    if (props.layout) {
+      selectInstance(nodeId || '')
+    }
+  }
 )
 
 onBeforeUnmount(() => {
@@ -127,6 +159,18 @@ function initThree(): void {
     controls.minDistance = 0.5
     controls.maxDistance = 120
     controls.target.set(0, 1, 0)
+
+    if (props.editable) {
+      transformControls = new TransformControls(camera, renderer.domElement)
+      transformControls.setMode(props.transformMode)
+      transformControls.setSize(0.82)
+      transformControls.setTranslationSnap(0.5)
+      transformControls.setRotationSnap(THREE.MathUtils.degToRad(15))
+      transformControls.setScaleSnap(0.05)
+      transformControls.addEventListener('dragging-changed', handleDraggingChanged)
+      transformControls.addEventListener('objectChange', handleTransformChange)
+      scene.add(transformControls)
+    }
 
     const hemisphere = new THREE.HemisphereLight(0xffffff, 0x64748b, 2.1)
     scene.add(hemisphere)
@@ -266,15 +310,19 @@ function animate(): void {
 
 function buildModel(): void {
   if (!scene) return
+  const keepSelection = selectedId.value
   clearModel()
-  selectedId.value = ''
-  emit('select', '')
   if (props.layout?.nodes?.length) {
     buildLayout(props.layout)
+    selectInstance(props.selectedNodeId || keepSelection)
     return
   }
   const manifest = props.manifest
-  if (!manifest || !manifest.primitives.length) return
+  if (!manifest || !manifest.primitives.length) {
+    selectedId.value = ''
+    emit('select', '')
+    return
+  }
 
   modelGroup = new THREE.Group()
   modelGroup.name = manifest.source_id || 'pwm-model'
@@ -305,6 +353,8 @@ function buildLayout(layout: PwmLayoutManifest): void {
     nodeGroup.quaternion.copy(
       factoryRotationToThreeQuaternion(node.rotation_euler_deg)
     )
+    const scale = node.scale || { x: 1, y: 1, z: 1 }
+    nodeGroup.scale.set(scale.x, scale.z, scale.y)
     for (const primitive of node.manifest.primitives) {
       const object = buildPrimitive(primitive, node.manifest, node.id)
       if (object) nodeGroup.add(object)
@@ -515,6 +565,14 @@ function factoryToThree(value: PwmVec3): THREE.Vector3 {
   return new THREE.Vector3(value.x / 1000, value.z / 1000, -value.y / 1000)
 }
 
+function threeToFactoryPosition(value: THREE.Vector3): PwmVec3 {
+  return {
+    x: roundCoordinate(value.x * 1000),
+    y: roundCoordinate(-value.z * 1000),
+    z: roundCoordinate(value.y * 1000)
+  }
+}
+
 function factoryDirectionToThree(value: PwmVec3): THREE.Vector3 {
   return new THREE.Vector3(value.x, value.z, -value.y)
 }
@@ -538,6 +596,45 @@ function factoryRotationToThreeQuaternion(degrees: PwmVec3): THREE.Quaternion {
     .multiply(factoryRotation)
     .multiply(basis.clone().transpose())
   return new THREE.Quaternion().setFromRotationMatrix(threeRotation)
+}
+
+function threeQuaternionToFactoryEuler(quaternion: THREE.Quaternion): PwmVec3 {
+  const threeRotation = new THREE.Matrix4().makeRotationFromQuaternion(quaternion)
+  const basis = new THREE.Matrix4().set(
+    1, 0, 0, 0,
+    0, 0, 1, 0,
+    0, -1, 0, 0,
+    0, 0, 0, 1
+  )
+  const factoryRotation = basis
+    .clone()
+    .transpose()
+    .multiply(threeRotation)
+    .multiply(basis)
+  const euler = new THREE.Euler().setFromRotationMatrix(
+    factoryRotation,
+    'XYZ'
+  )
+  return {
+    x: normalizeDegree(THREE.MathUtils.radToDeg(euler.x)),
+    y: normalizeDegree(THREE.MathUtils.radToDeg(euler.y)),
+    z: normalizeDegree(THREE.MathUtils.radToDeg(euler.z))
+  }
+}
+
+function roundCoordinate(value: number): number {
+  return Math.round(value)
+}
+
+function roundScale(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+function normalizeDegree(value: number): number {
+  let degree = Math.round(value * 10) / 10
+  while (degree > 180) degree -= 360
+  while (degree < -180) degree += 360
+  return degree
 }
 
 function fitCameraToModel(group: THREE.Group): void {
@@ -581,14 +678,10 @@ function pickModel(event: PointerEvent): void {
   raycaster.setFromCamera(pointer, camera)
   const hits = raycaster.intersectObjects(modelGroup.children, true)
   const hit = hits.find((item) => item.object.userData.primitiveId)
-  if (selectionHelper) {
-    helperGroup?.remove(selectionHelper)
-    selectionHelper.geometry.dispose()
-    ;(selectionHelper.material as THREE.Material).dispose()
-    selectionHelper = null
-  }
   if (!hit) {
     selectedId.value = ''
+    transformControls?.detach()
+    removeSelectionHelper()
     emit('select', '')
     return
   }
@@ -604,6 +697,12 @@ function pickModel(event: PointerEvent): void {
     current = current.parent
   }
   selectedId.value = instanceId || String(hit.object.userData.primitiveId)
+  if (instanceId && props.editable) {
+    transformControls?.attach(selectionTarget)
+  } else {
+    transformControls?.detach()
+  }
+  removeSelectionHelper()
   selectionHelper = new THREE.BoxHelper(selectionTarget, 0x0f766e)
   ;(selectionHelper.material as THREE.LineBasicMaterial).transparent = true
   ;(selectionHelper.material as THREE.LineBasicMaterial).opacity = 0.9
@@ -611,13 +710,62 @@ function pickModel(event: PointerEvent): void {
   emit('select', selectedId.value)
 }
 
-function clearModel(): void {
-  if (selectionHelper) {
-    helperGroup?.remove(selectionHelper)
-    selectionHelper.geometry.dispose()
-    ;(selectionHelper.material as THREE.Material).dispose()
-    selectionHelper = null
+function selectInstance(instanceId: string): void {
+  if (!modelGroup || !props.layout) return
+  if (!instanceId) {
+    selectedId.value = ''
+    transformControls?.detach()
+    removeSelectionHelper()
+    return
   }
+  const target = modelGroup.children.find(
+    (item) => item.userData.instanceId === instanceId
+  )
+  if (!target) return
+  selectedId.value = instanceId
+  if (props.editable) {
+    transformControls?.attach(target)
+  }
+  removeSelectionHelper()
+  selectionHelper = new THREE.BoxHelper(target, 0x0f766e)
+  ;(selectionHelper.material as THREE.LineBasicMaterial).transparent = true
+  ;(selectionHelper.material as THREE.LineBasicMaterial).opacity = 0.9
+  helperGroup?.add(selectionHelper)
+}
+
+function removeSelectionHelper(): void {
+  if (!selectionHelper) return
+  helperGroup?.remove(selectionHelper)
+  selectionHelper.geometry.dispose()
+  ;(selectionHelper.material as THREE.Material).dispose()
+  selectionHelper = null
+}
+
+function handleDraggingChanged(event: { value?: unknown }): void {
+  if (controls) {
+    controls.enabled = !event.value
+  }
+}
+
+function handleTransformChange(): void {
+  const target = transformControls?.object
+  const instanceId = target?.userData.instanceId
+  if (!target || typeof instanceId !== 'string') return
+  emit('transform', {
+    instanceId,
+    positionMM: threeToFactoryPosition(target.position),
+    rotationEulerDeg: threeQuaternionToFactoryEuler(target.quaternion),
+    scale: {
+      x: roundScale(target.scale.x),
+      y: roundScale(target.scale.z),
+      z: roundScale(target.scale.y)
+    }
+  })
+}
+
+function clearModel(): void {
+  transformControls?.detach()
+  removeSelectionHelper()
   if (!modelGroup) return
   scene?.remove(modelGroup)
   disposeObject(modelGroup)
@@ -651,6 +799,8 @@ function disposeScene(): void {
   }
   controls?.dispose()
   controls = null
+  transformControls?.dispose()
+  transformControls = null
   renderer?.dispose()
   renderer = null
   scene = null
