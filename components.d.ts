@@ -54,6 +54,7 @@ declare module '@vue/runtime-core' {
     Layout: typeof import('./src/components/layout.vue')['default']
     Lefter: typeof import('./src/components/lefter.vue')['default']
     PageHeader: typeof import('./src/components/PageHeader.vue')['default']
+    PwmPreview: typeof import('./src/components/pwm/PwmPreview.vue')['default']
     Righter: typeof import('./src/components/righter.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']

@@ -161,6 +161,16 @@ const routes: RouteRecordRaw[] = [
         }
       },
       {
+        path: 'twin/modeler',
+        name: 'pwmModeler',
+        component: () => import('../views/twin/modeler.vue'),
+        meta: {
+          title: 'PWM 模型工作台',
+          section: '数字孪生',
+          requiresAuth: true
+        }
+      },
+      {
         path: 'system/user',
         name: 'systemUser',
         component: () => import('../views/system/user/list.vue'),

@@ -47,6 +47,12 @@
       <template #title>事件中心</template>
     </el-menu-item>
 
+    <div v-if="!collapsed" class="nav-caption nav-caption-spaced">数字孪生</div>
+    <el-menu-item index="/layout/twin/modeler">
+      <el-icon><MagicStick /></el-icon>
+      <template #title>PWM 模型工作台</template>
+    </el-menu-item>
+
     <div v-if="!collapsed" class="nav-caption nav-caption-spaced">运维审计</div>
     <el-menu-item index="/layout/commands">
       <el-icon><Tickets /></el-icon>
@@ -84,6 +90,7 @@ import {
   Grid,
   Link,
   Lock,
+  MagicStick,
   Monitor,
   Odometer,
   Tickets,
