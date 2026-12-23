@@ -1,6 +1,6 @@
 <template>
   <div ref="containerRef" class="pwm-preview">
-    <div class="preview-hud">
+    <div v-if="showHud" class="preview-hud">
       <span class="hud-chip hud-chip-primary">Three.js</span>
       <span v-if="manifest" class="hud-chip">{{ manifest.source_version }}</span>
       <span v-else-if="layout" class="hud-chip">{{ layout.source_version }}</span>
@@ -23,7 +23,11 @@
     </div>
 
     <div
-      v-else-if="!(manifest?.primitives.length) && !(layout?.nodes?.length)"
+      v-else-if="
+        !hideEmpty &&
+        !(manifest?.primitives.length) &&
+        !(layout?.nodes?.length)
+      "
       class="preview-state"
     >
       <strong>暂无三维预览</strong>
@@ -57,6 +61,9 @@ const props = withDefaults(
     editable?: boolean
     transformMode?: 'translate' | 'rotate' | 'scale'
     selectedNodeId?: string
+    snapEnabled?: boolean
+    hideEmpty?: boolean
+    showHud?: boolean
   }>(),
   {
     manifest: null,
@@ -64,7 +71,10 @@ const props = withDefaults(
     loading: false,
     editable: false,
     transformMode: 'translate',
-    selectedNodeId: ''
+    selectedNodeId: '',
+    snapEnabled: true,
+    hideEmpty: false,
+    showHud: true
   }
 )
 
@@ -99,6 +109,12 @@ let pointerDown = { x: 0, y: 0 }
 
 const clock = new THREE.Clock()
 
+defineExpose({
+  resetView,
+  focusSelected,
+  projectScreenToFloor
+})
+
 onMounted(async () => {
   await nextTick()
   initThree()
@@ -117,6 +133,13 @@ watch(
   () => props.transformMode,
   (mode) => {
     transformControls?.setMode(mode)
+  }
+)
+
+watch(
+  () => props.snapEnabled,
+  () => {
+    applyTransformSnap()
   }
 )
 
@@ -164,9 +187,7 @@ function initThree(): void {
       transformControls = new TransformControls(camera, renderer.domElement)
       transformControls.setMode(props.transformMode)
       transformControls.setSize(0.82)
-      transformControls.setTranslationSnap(0.5)
-      transformControls.setRotationSnap(THREE.MathUtils.degToRad(15))
-      transformControls.setScaleSnap(0.05)
+      applyTransformSnap()
       transformControls.addEventListener('dragging-changed', handleDraggingChanged)
       transformControls.addEventListener('objectChange', handleTransformChange)
       scene.add(transformControls)
@@ -638,9 +659,13 @@ function normalizeDegree(value: number): number {
 }
 
 function fitCameraToModel(group: THREE.Group): void {
+  fitCameraToObject(group)
+}
+
+function fitCameraToObject(object: THREE.Object3D): void {
   if (!camera || !controls) return
-  group.updateMatrixWorld(true)
-  const box = new THREE.Box3().setFromObject(group)
+  object.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(object)
   if (box.isEmpty()) return
   const size = box.getSize(new THREE.Vector3())
   const center = box.getCenter(new THREE.Vector3())
@@ -654,6 +679,51 @@ function fitCameraToModel(group: THREE.Group): void {
   camera.updateProjectionMatrix()
   controls.target.copy(center)
   controls.update()
+}
+
+function resetView(): void {
+  if (modelGroup) {
+    fitCameraToObject(modelGroup)
+  }
+}
+
+function focusSelected(): void {
+  if (!modelGroup) return
+  const target = selectedId.value
+    ? modelGroup.children.find(
+        (item) => item.userData.instanceId === selectedId.value
+      )
+    : null
+  if (target) {
+    fitCameraToObject(target)
+  } else {
+    resetView()
+  }
+}
+
+function projectScreenToFloor(clientX: number, clientY: number): PwmVec3 | null {
+  if (!renderer || !camera || !raycaster) return null
+  const rect = renderer.domElement.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return null
+  const pointer = new THREE.Vector2(
+    ((clientX - rect.left) / rect.width) * 2 - 1,
+    -((clientY - rect.top) / rect.height) * 2 + 1
+  )
+  raycaster.setFromCamera(pointer, camera)
+  const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+  const point = new THREE.Vector3()
+  if (!raycaster.ray.intersectPlane(floor, point)) return null
+  const position = threeToFactoryPosition(point)
+  return { x: position.x, y: position.y, z: 0 }
+}
+
+function applyTransformSnap(): void {
+  if (!transformControls) return
+  transformControls.setTranslationSnap(props.snapEnabled ? 0.5 : null)
+  transformControls.setRotationSnap(
+    props.snapEnabled ? THREE.MathUtils.degToRad(15) : null
+  )
+  transformControls.setScaleSnap(props.snapEnabled ? 0.05 : null)
 }
 
 function handlePointerDown(event: PointerEvent): void {
