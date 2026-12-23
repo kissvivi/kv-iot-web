@@ -368,7 +368,6 @@ import type {
   PwmCompileResult,
   PwmDiagnostic,
   PwmDraft,
-  PwmTemplateMetadata,
   PwmVec3
 } from '../../services/api/pwm'
 import { isApiSuccess } from '../product/types'
@@ -393,12 +392,24 @@ interface SceneDocument {
   display_name: string
   coordinate_system: string
   space_ref: string
+  asset_definitions: Array<Record<string, unknown>>
   floors: Array<Record<string, unknown>>
   layers: Array<Record<string, unknown>>
   instances: SceneInstance[]
   connections: Array<Record<string, unknown>>
   extensions: Record<string, unknown>
   annotations: Array<Record<string, unknown>>
+}
+
+interface LibraryAsset {
+  key: string
+  title: string
+  category: string
+  domain: string
+  description: string
+  asset_ref: string
+  asset_version: string
+  definition?: Record<string, unknown>
 }
 
 const DEFAULT_SCENE_ID = 'kv.industrial:factory.scene'
@@ -410,6 +421,7 @@ const saving = ref(false)
 const pageError = ref('')
 const store = useStore()
 const catalog = ref<PwmCatalog | null>(null)
+const assetDrafts = ref<PwmDraft[]>([])
 const sceneDrafts = ref<PwmDraft[]>([])
 const compileResult = ref<PwmCompileResult | null>(null)
 const diagnostics = ref<PwmDiagnostic[]>([])
@@ -419,7 +431,45 @@ const sceneDoc = ref<SceneDocument>(createDefaultScene())
 let compileTimer = 0
 let initialized = false
 
-const templates = computed(() => catalog.value?.templates || [])
+const templates = computed<LibraryAsset[]>(() => {
+  const assets: LibraryAsset[] = []
+  const known = new Set<string>()
+  const append = (asset: LibraryAsset) => {
+    const key = `${asset.asset_ref}@${asset.asset_version}`
+    if (known.has(key)) return
+    known.add(key)
+    assets.push(asset)
+  }
+
+  for (const template of catalog.value?.templates || []) {
+    append({
+      key: template.key,
+      title: template.title,
+      category: template.category,
+      domain: template.domain,
+      description: template.description,
+      asset_ref: template.asset_ref,
+      asset_version: template.asset_version
+    })
+  }
+  for (const draft of assetDrafts.value) {
+    const asset = assetFromCanonical(draft.canonical, 'AI 草稿')
+    if (asset) append(asset)
+  }
+  const generated = store.getters.getPwmArtifact as PwmArtifact | null
+  if (generated?.documentType === 'asset_model' && generated.compile?.canonical) {
+    const asset = assetFromCanonical(
+      generated.compile.canonical as Record<string, unknown>,
+      'AI 新模型'
+    )
+    if (asset) append(asset)
+  }
+  for (const definition of sceneDoc.value.asset_definitions) {
+    const asset = assetFromCanonical(definition, '场景内嵌模型')
+    if (asset) append(asset)
+  }
+  return assets
+})
 const selectedInstance = computed(() =>
   sceneDoc.value.instances.find((item) => item.id === selectedId.value)
 )
@@ -468,6 +518,7 @@ function createDefaultScene(): SceneDocument {
     display_name: DEFAULT_SCENE_NAME,
     coordinate_system: 'factory_z_up_mm',
     space_ref: 'FACTORY/F1',
+    asset_definitions: [],
     floors: [
       {
         key: 'F1',
@@ -495,6 +546,9 @@ function normalizeSceneDocument(canonical: SceneDocument): SceneDocument {
   return {
     ...createDefaultScene(),
     ...canonical,
+    asset_definitions: Array.isArray(canonical.asset_definitions)
+      ? canonical.asset_definitions.map((item) => JSON.parse(JSON.stringify(item)))
+      : [],
     instances: Array.isArray(canonical.instances)
       ? canonical.instances.map((item) => ({
           ...item,
@@ -540,12 +594,23 @@ async function loadCatalog(): Promise<void> {
 
 async function refreshDrafts(): Promise<void> {
   try {
-    const response = await pwmApi.listDocuments('scene_layout')
-    if (isApiSuccess(response)) {
-      sceneDrafts.value = Array.isArray(response.data) ? response.data : []
+    const [sceneResponse, assetResponse] = await Promise.all([
+      pwmApi.listDocuments('scene_layout'),
+      pwmApi.listDocuments('asset_model')
+    ])
+    if (isApiSuccess(sceneResponse)) {
+      sceneDrafts.value = Array.isArray(sceneResponse.data)
+        ? sceneResponse.data
+        : []
+    }
+    if (isApiSuccess(assetResponse)) {
+      assetDrafts.value = Array.isArray(assetResponse.data)
+        ? assetResponse.data
+        : []
     }
   } catch {
     sceneDrafts.value = []
+    assetDrafts.value = []
   }
 }
 
@@ -556,7 +621,10 @@ async function reloadScene(): Promise<void> {
   }
 }
 
-function addAsset(template: PwmTemplateMetadata): void {
+function addAsset(template: LibraryAsset): void {
+  if (template.definition) {
+    ensureEmbeddedAsset(template.definition)
+  }
   const index = sceneDoc.value.instances.length
   const baseId = `${sanitizeId(template.category)}_${String(index + 1).padStart(2, '0')}`
   const instance: SceneInstance = {
@@ -571,6 +639,17 @@ function addAsset(template: PwmTemplateMetadata): void {
   sceneDoc.value.instances.push(instance)
   selectedId.value = instance.id
   void compileScene()
+}
+
+function ensureEmbeddedAsset(definition: Record<string, unknown>): void {
+  const id = String(definition.id || '')
+  const version = String(definition.version || '1.0.0')
+  const exists = sceneDoc.value.asset_definitions.some(
+    (item) => String(item.id || '') === id && String(item.version || '') === version
+  )
+  if (!exists) {
+    sceneDoc.value.asset_definitions.push(JSON.parse(JSON.stringify(definition)))
+  }
 }
 
 async function compileScene(): Promise<void> {
@@ -728,6 +807,41 @@ function layerForDomain(domain: string): string {
   return 'production'
 }
 
+function assetFromCanonical(
+  canonical: Record<string, unknown> | undefined,
+  descriptionPrefix: string
+): LibraryAsset | null {
+  if (!canonical || canonical.document_type !== 'asset_model') return null
+  const assetRef = String(canonical.id || '')
+  if (!assetRef) return null
+  const version = String(canonical.version || '1.0.0')
+  const physicalWorld = (canonical.physical_world || {}) as Record<string, unknown>
+  const form = (physicalWorld.form || {}) as Record<string, unknown>
+  const dimensions = (form.dimensions || {}) as Record<string, unknown>
+  const geometry = (canonical.geometry || {}) as Record<string, unknown>
+  const primitives = Array.isArray(geometry.primitives)
+    ? geometry.primitives.length
+    : 0
+  const length = Number(dimensions.length_mm || 0)
+  const width = Number(dimensions.width_mm || 0)
+  const height = Number(dimensions.height_mm || 0)
+  const dimensionText =
+    length > 0 && width > 0 && height > 0
+      ? ` · ${Math.round(length)}×${Math.round(width)}×${Math.round(height)} mm`
+      : ''
+  const category = String(physicalWorld.category || 'custom_equipment')
+  return {
+    key: `custom:${assetRef}@${version}`,
+    title: String(canonical.display_name || assetRef),
+    category,
+    domain: String(physicalWorld.domain || 'manufacturing'),
+    description: `${descriptionPrefix} · ${primitives} 个图元${dimensionText}`,
+    asset_ref: assetRef,
+    asset_version: version,
+    definition: canonical
+  }
+}
+
 function assetSymbol(category: string): string {
   const symbols: Record<string, string> = {
     cnc_machine: 'CN',
@@ -737,7 +851,15 @@ function assetSymbol(category: string): string {
     storage_rack: 'RK',
     chiller: 'CH'
   }
-  return symbols[category] || '3D'
+  if (symbols[category]) return symbols[category]
+  const initials = category
+    .split('_')
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
+  return initials || '3D'
 }
 </script>
 
