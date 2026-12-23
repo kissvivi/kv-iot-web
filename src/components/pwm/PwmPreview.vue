@@ -11,6 +11,9 @@
     <div v-if="errorMessage" class="preview-state preview-state-error">
       <strong>WebGL 初始化失败</strong>
       <span>{{ errorMessage }}</span>
+      <button type="button" class="retry-button" @click="retryWebgl">
+        重试 WebGL
+      </button>
     </div>
 
     <div v-else-if="loading" class="preview-state">
@@ -96,11 +99,7 @@ function initThree(): void {
   if (!container) return
 
   try {
-    renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance'
-    })
+    renderer = createRenderer(container)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -108,7 +107,6 @@ function initThree(): void {
     renderer.domElement.setAttribute('aria-label', 'PWM Three.js 三维预览')
     renderer.domElement.addEventListener('pointerdown', handlePointerDown)
     renderer.domElement.addEventListener('pointerup', handlePointerUp)
-    container.appendChild(renderer.domElement)
 
     scene = new THREE.Scene()
     scene.background = new THREE.Color('#eef4f8')
@@ -152,8 +150,92 @@ function initThree(): void {
     resize()
     animate()
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : 'WebGL 不可用'
+    const detail = error instanceof Error ? error.message : 'WebGL 不可用'
+    errorMessage.value = `当前浏览器或远程桌面未提供可用的 WebGL 上下文。请开启浏览器硬件加速后重试，或改用支持 WebGL 的 Chrome / Edge。原始错误：${detail}`
+    if (renderer?.domElement) {
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
+      renderer.domElement.removeEventListener('pointerup', handlePointerUp)
+      renderer.domElement.remove()
+      renderer.dispose()
+    }
+    renderer = null
+    scene = null
+    camera = null
+    controls = null
   }
+}
+
+function createRenderer(container: HTMLDivElement): THREE.WebGLRenderer {
+  const attempts: Array<{
+    contextType: 'webgl2' | 'webgl'
+    attributes: WebGLContextAttributes
+  }> = [
+    {
+      contextType: 'webgl2',
+      attributes: {
+        alpha: false,
+        antialias: true,
+        depth: true,
+        powerPreference: 'high-performance',
+        failIfMajorPerformanceCaveat: false
+      }
+    },
+    {
+      contextType: 'webgl2',
+      attributes: {
+        alpha: false,
+        antialias: false,
+        depth: true,
+        powerPreference: 'default',
+        failIfMajorPerformanceCaveat: false
+      }
+    },
+    {
+      contextType: 'webgl',
+      attributes: {
+        alpha: false,
+        antialias: false,
+        depth: true,
+        powerPreference: 'default',
+        failIfMajorPerformanceCaveat: false
+      }
+    }
+  ]
+
+  let lastError: unknown = new Error('当前环境不支持 WebGL')
+  for (const attempt of attempts) {
+    const canvas = document.createElement('canvas')
+    try {
+      const context = canvas.getContext(
+        attempt.contextType,
+        attempt.attributes
+      ) as WebGLRenderingContext | WebGL2RenderingContext | null
+      if (!context) {
+        throw new Error(`${attempt.contextType} 上下文返回空值`)
+      }
+      const instance = new THREE.WebGLRenderer({
+        canvas,
+        context,
+        antialias: Boolean(attempt.attributes.antialias),
+        alpha: false,
+        powerPreference: attempt.attributes.powerPreference,
+        failIfMajorPerformanceCaveat: false
+      })
+      container.appendChild(canvas)
+      return instance
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError
+}
+
+async function retryWebgl(): Promise<void> {
+  errorMessage.value = ''
+  disposeScene()
+  await nextTick()
+  initThree()
+  buildModel()
 }
 
 function resize(): void {
@@ -579,6 +661,25 @@ function disposeScene(): void {
 
 .preview-state-error {
   color: #b91c1c;
+  pointer-events: auto;
+}
+
+.retry-button {
+  height: 30px;
+  margin-top: 4px;
+  padding: 0 12px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background: #fff;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.retry-button:hover {
+  border-color: #f87171;
+  background: #fef2f2;
 }
 
 .loading-dot {
