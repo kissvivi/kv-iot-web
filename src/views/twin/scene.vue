@@ -56,7 +56,7 @@
         <header class="dock-header">
           <div class="dock-heading">
             <strong>场景资源</strong>
-            <small>{{ templates.length }} 个模型 · {{ sceneDoc.instances.length }} 个对象</small>
+            <small>{{ templates.length }} 个模型 · {{ sceneDoc.instances.length }} 个对象 · {{ sceneDoc.routes.length }} 条路线</small>
           </div>
           <button
             type="button"
@@ -86,8 +86,8 @@
             :class="{ active: libraryTab === 'objects' }"
             @click="libraryTab = 'objects'"
           >
-            场景对象
-            <span>{{ sceneDoc.instances.length }}</span>
+            场景结构
+            <span>{{ sceneDoc.instances.length + sceneDoc.routes.length }}</span>
           </button>
         </div>
 
@@ -146,8 +146,14 @@
 
         <template v-else>
           <div class="outliner-toolbar">
-            <span>{{ selectedId ? `已选择 ${selectedId}` : '选择对象后可编辑属性' }}</span>
-            <button v-if="selectedId" type="button" @click="selectedId = ''">
+            <span>{{
+              selectedRoute
+                ? `已选择路线 ${selectedRoute.id}`
+                : selectedId
+                  ? `已选择 ${selectedId}`
+                  : '选择对象或路线后可编辑属性'
+            }}</span>
+            <button v-if="selectedId || selectedRoute" type="button" @click="clearSelection">
               取消选择
             </button>
           </div>
@@ -171,9 +177,32 @@
                 :title="layerLabel(instance.layer_key)"
               />
             </button>
+            <template v-if="sceneDoc.routes.length">
+              <div class="outliner-section-title">
+                <span>路线网络</span>
+                <small>{{ sceneDoc.routes.length }}</small>
+              </div>
+              <button
+                v-for="route in sceneDoc.routes"
+                :key="route.id"
+                type="button"
+                class="object-item route-object"
+                :class="{ active: selectedRouteId === route.id }"
+                @click="selectRoute(route.id)"
+              >
+                <span class="route-swatch" :style="{ background: route.color }" />
+                <span class="object-copy">
+                  <strong>{{ route.name || route.id }}</strong>
+                  <small>{{ routeKindLabel(route.kind) }} · {{ route.path_mm.length }} 个路径点 · {{ Math.round(route.width_mm) }} mm</small>
+                </span>
+                <span class="route-direction">
+                  {{ route.direction === 'bidirectional' ? '双向' : '单向' }}
+                </span>
+              </button>
+            </template>
             <el-empty
-              v-if="!sceneDoc.instances.length"
-              description="场景中暂无对象"
+              v-if="!sceneDoc.instances.length && !sceneDoc.routes.length"
+              description="场景中暂无对象或路线"
               :image-size="52"
             />
           </div>
@@ -188,7 +217,7 @@
             </span>
             <span class="scene-title-copy">
               <strong>{{ sceneDoc.display_name || '未命名场景' }}</strong>
-              <small>{{ sceneDoc.space_ref }} · {{ sceneDoc.instances.length }} 个对象</small>
+              <small>{{ sceneDoc.space_ref }} · {{ sceneDoc.instances.length }} 个对象 · {{ sceneDoc.routes.length }} 条路线</small>
             </span>
           </div>
 
@@ -226,6 +255,43 @@
                 <el-icon><FullScreen /></el-icon>
               </button>
             </el-tooltip>
+          </div>
+
+          <div class="tool-group" aria-label="布局与路线工具">
+            <el-tooltip content="绘制路线 (L)" placement="bottom">
+              <button
+                type="button"
+                class="tool-button route-tool"
+                :class="{ active: drawingRoute }"
+                :disabled="!sceneDoc.instances.length"
+                aria-label="绘制路线"
+                @click="toggleRouteDrawing"
+              >
+                <el-icon><Connection /></el-icon>
+              </button>
+            </el-tooltip>
+            <el-dropdown trigger="click" @command="applyAutoLayout">
+              <span class="tool-trigger">
+                <el-tooltip content="自动布局" placement="bottom">
+                  <button
+                    type="button"
+                    class="tool-button"
+                    aria-label="自动布局"
+                    :disabled="!sceneDoc.instances.length"
+                  >
+                    <el-icon><SetUp /></el-icon>
+                  </button>
+                </el-tooltip>
+              </span>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="line">线形布局</el-dropdown-item>
+                  <el-dropdown-item command="grid">网格布局</el-dropdown-item>
+                  <el-dropdown-item command="u_shape">U 形产线</el-dropdown-item>
+                  <el-dropdown-item command="cell">单元环形布局</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </div>
 
           <span class="toolbar-separator" />
@@ -311,9 +377,49 @@
             :snap-enabled="snapEnabled"
             :hide-empty="!sceneDoc.instances.length"
             :show-hud="false"
+            :drawing-route="drawingRoute"
+            :draft-route="draftRoute"
             @select="handleSelectInstance"
+            @ground-click="appendRoutePoint"
             @transform="handleTransform"
           />
+
+          <div v-if="drawingRoute && draftRoute" class="route-draw-bar">
+            <span
+              class="route-swatch"
+              :style="{ background: draftRoute.color }"
+            />
+            <el-select
+              v-model="routeDrawKind"
+              size="small"
+              class="route-kind-select"
+              @change="updateDraftRouteKind"
+            >
+              <el-option
+                v-for="option in ROUTE_KIND_OPTIONS"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
+            </el-select>
+            <span class="route-point-count">{{ draftRoute.path_mm.length }} 个点</span>
+            <button
+              type="button"
+              :disabled="!draftRoute.path_mm.length"
+              @click="undoDraftRoutePoint"
+            >
+              撤销点
+            </button>
+            <button
+              type="button"
+              class="route-finish"
+              :disabled="draftRoute.path_mm.length < 2"
+              @click="finishRouteDrawing"
+            >
+              完成
+            </button>
+            <button type="button" @click="cancelRouteDrawing()">取消</button>
+          </div>
 
           <div
             v-if="!sceneDoc.instances.length && !compiling"
@@ -392,11 +498,13 @@
             <strong>{{ compileStatusLabel }}</strong>
             <span class="status-divider" />
             <span>{{ metrics?.node_count ?? sceneDoc.instances.length }} 节点</span>
+            <span>{{ metrics?.route_count ?? sceneDoc.routes.length }} 路线</span>
             <span>{{ metrics?.port_count ?? 0 }} 端口</span>
             <span>{{ metrics?.triangle_count ?? 0 }} 三角面</span>
           </div>
           <div class="status-right">
-            <span v-if="selectedId" class="selected-status">选中 {{ selectedId }}</span>
+            <span v-if="selectedRoute" class="selected-status">选中路线 {{ selectedRoute.id }}</span>
+            <span v-else-if="selectedId" class="selected-status">选中 {{ selectedId }}</span>
             <button
               type="button"
               class="diagnostic-toggle"
@@ -422,8 +530,16 @@
       <aside class="scene-inspector" aria-label="场景属性检查器">
         <header class="dock-header">
           <div class="dock-heading">
-            <strong>{{ selectedInstance ? '对象属性' : '场景设置' }}</strong>
-            <small>{{ selectedInstance ? selectedInstance.id : '未选择对象' }}</small>
+            <strong>{{
+              selectedRoute ? '路线属性' : selectedInstance ? '对象属性' : '场景设置'
+            }}</strong>
+            <small>{{
+              selectedRoute
+                ? selectedRoute.id
+                : selectedInstance
+                  ? selectedInstance.id
+                  : '未选择对象'
+            }}</small>
           </div>
           <button
             type="button"
@@ -436,7 +552,147 @@
         </header>
 
         <div class="inspector-scroll">
-          <template v-if="selectedInstance">
+          <template v-if="selectedRoute">
+            <section class="inspector-section">
+              <h3>路线网络</h3>
+              <label class="field-label">名称</label>
+              <el-input
+                v-model="selectedRoute.name"
+                size="small"
+                @change="scheduleCompile"
+              />
+              <label class="field-label">路线类型</label>
+              <el-select
+                v-model="selectedRoute.kind"
+                size="small"
+                class="full-width"
+                @change="handleSelectedRouteKindChange"
+              >
+                <el-option
+                  v-for="option in ROUTE_KIND_OPTIONS"
+                  :key="option.value"
+                  :label="option.label"
+                  :value="option.value"
+                />
+              </el-select>
+              <label class="field-label">方向</label>
+              <el-select
+                v-model="selectedRoute.direction"
+                size="small"
+                class="full-width"
+                @change="scheduleCompile"
+              >
+                <el-option label="单向 forward" value="forward" />
+                <el-option label="双向 bidirectional" value="bidirectional" />
+              </el-select>
+              <div class="route-param-grid">
+                <div>
+                  <label class="field-label">宽度 <small>mm</small></label>
+                  <el-input-number
+                    v-model="selectedRoute.width_mm"
+                    size="small"
+                    :controls="false"
+                    :min="50"
+                    :max="20000"
+                    :step="100"
+                    @change="scheduleCompile"
+                  />
+                </div>
+                <div>
+                  <label class="field-label">速度 <small>m/s</small></label>
+                  <el-input-number
+                    v-model="selectedRoute.speed_mps"
+                    size="small"
+                    :controls="false"
+                    :min="0.05"
+                    :max="20"
+                    :step="0.1"
+                    @change="scheduleCompile"
+                  />
+                </div>
+              </div>
+              <label class="field-label">颜色</label>
+              <div class="route-color-field">
+                <input
+                  v-model="selectedRoute.color"
+                  type="color"
+                  aria-label="路线颜色"
+                  @input="scheduleCompile"
+                />
+                <code>{{ selectedRoute.color }}</code>
+              </div>
+              <label class="field-label">所属图层</label>
+              <el-select
+                v-model="selectedRoute.layer_key"
+                size="small"
+                class="full-width"
+                @change="scheduleCompile"
+              >
+                <el-option label="生产设备 production" value="production" />
+                <el-option label="物流仓储 logistics" value="logistics" />
+                <el-option label="动力公用 utilities" value="utilities" />
+              </el-select>
+            </section>
+
+            <section class="inspector-section">
+              <div class="section-heading">
+                <h3>路径点 ({{ selectedRoute.path_mm.length }})</h3>
+                <button type="button" @click="addSelectedRoutePoint">添加点</button>
+              </div>
+              <div class="waypoint-list">
+                <div
+                  v-for="(point, index) in selectedRoute.path_mm"
+                  :key="index"
+                  class="waypoint-row"
+                >
+                  <span class="waypoint-index">{{ index + 1 }}</span>
+                  <div class="waypoint-coords">
+                    <label>
+                      <span class="axis axis-x">X</span>
+                      <el-input-number
+                        v-model="point.x"
+                        size="small"
+                        :controls="false"
+                        :step="500"
+                        @change="scheduleCompile"
+                      />
+                    </label>
+                    <label>
+                      <span class="axis axis-y">Y</span>
+                      <el-input-number
+                        v-model="point.y"
+                        size="small"
+                        :controls="false"
+                        :step="500"
+                        @change="scheduleCompile"
+                      />
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    class="waypoint-remove"
+                    :disabled="selectedRoute.path_mm.length <= 2"
+                    aria-label="删除路径点"
+                    @click="removeSelectedRoutePoint(index)"
+                  >
+                    <el-icon><Close /></el-icon>
+                  </button>
+                </div>
+              </div>
+              <div class="route-actions">
+                <button type="button" @click="redrawSelectedRoute">重新绘制</button>
+                <button type="button" @click="reverseSelectedRoute">反向</button>
+                <button type="button" @click="toggleSelectedRouteClosed">
+                  {{ selectedRoute.closed ? '设为开放' : '设为闭合' }}
+                </button>
+                <button type="button" class="danger" @click="removeSelectedRoute">
+                  删除路线
+                </button>
+              </div>
+            </section>
+          </template>
+
+          <template v-else-if="selectedInstance">
             <section class="inspector-section">
               <h3>模型</h3>
               <div class="asset-summary">
@@ -631,6 +887,10 @@
                   <strong>{{ compileResult?.metrics.node_count ?? '—' }}</strong>
                 </div>
                 <div>
+                  <span>路线</span>
+                  <strong>{{ compileResult?.metrics.route_count ?? sceneDoc.routes.length }}</strong>
+                </div>
+                <div>
                   <span>连接点</span>
                   <strong>{{ compileResult?.metrics.port_count ?? '—' }}</strong>
                 </div>
@@ -656,6 +916,7 @@ import {
   Box,
   CircleCheck,
   Close,
+  Connection,
   CopyDocument,
   Delete,
   FolderOpened,
@@ -667,6 +928,7 @@ import {
   Refresh,
   RefreshRight,
   Search,
+  SetUp,
   Tools,
   Upload,
   WarningFilled
@@ -679,6 +941,7 @@ import type {
   PwmCompileResult,
   PwmDiagnostic,
   PwmDraft,
+  PwmPrimitive,
   PwmVec3
 } from '../../services/api/pwm'
 import { isApiSuccess } from '../product/types'
@@ -707,9 +970,33 @@ interface SceneDocument {
   floors: Array<Record<string, unknown>>
   layers: Array<Record<string, unknown>>
   instances: SceneInstance[]
+  routes: SceneRoute[]
   connections: Array<Record<string, unknown>>
   extensions: Record<string, unknown>
   annotations: Array<Record<string, unknown>>
+}
+
+type SceneRouteKind =
+  | 'agv'
+  | 'forklift'
+  | 'material_flow'
+  | 'conveyor'
+  | 'walkway'
+  | 'pipe'
+  | 'cable'
+  | 'safety'
+
+interface SceneRoute {
+  id: string
+  name: string
+  kind: SceneRouteKind
+  layer_key: string
+  width_mm: number
+  path_mm: PwmVec3[]
+  direction: 'forward' | 'bidirectional'
+  speed_mps: number
+  color: string
+  closed: boolean
 }
 
 type AssetSource = 'builtin' | 'custom' | 'embedded'
@@ -731,6 +1018,23 @@ type AssetKindFilter = 'all' | 'builtin' | 'custom'
 
 const DEFAULT_SCENE_ID = 'kv.industrial:factory.scene'
 const DEFAULT_SCENE_NAME = '工厂三维场景'
+const ROUTE_KIND_OPTIONS: Array<{
+  value: SceneRouteKind
+  label: string
+  color: string
+  width: number
+  layer: string
+  speed: number
+}> = [
+  { value: 'agv', label: 'AGV / AMR 通道', color: '#0f766e', width: 1800, layer: 'logistics', speed: 1.2 },
+  { value: 'forklift', label: '叉车通道', color: '#2563eb', width: 2200, layer: 'logistics', speed: 1 },
+  { value: 'material_flow', label: '主物流路线', color: '#0f766e', width: 1200, layer: 'production', speed: 1 },
+  { value: 'conveyor', label: '输送线路径', color: '#d97706', width: 1400, layer: 'logistics', speed: 0.5 },
+  { value: 'walkway', label: '人员通道', color: '#64748b', width: 2000, layer: 'production', speed: 1 },
+  { value: 'pipe', label: '管道', color: '#0284c7', width: 300, layer: 'utilities', speed: 1 },
+  { value: 'cable', label: '电缆桥架', color: '#dc2626', width: 160, layer: 'utilities', speed: 1 },
+  { value: 'safety', label: '安全疏散路线', color: '#dc2626', width: 800, layer: 'production', speed: 1 }
+]
 
 const loading = ref(false)
 const compiling = ref(false)
@@ -743,6 +1047,7 @@ const sceneDrafts = ref<PwmDraft[]>([])
 const compileResult = ref<PwmCompileResult | null>(null)
 const diagnostics = ref<PwmDiagnostic[]>([])
 const selectedId = ref('')
+const selectedRouteId = ref('')
 const selectedSceneDraftId = ref<number>()
 const transformMode = ref<'translate' | 'rotate' | 'scale'>('translate')
 const sceneDoc = ref<SceneDocument>(createDefaultScene())
@@ -758,6 +1063,10 @@ const assetKind = ref<AssetKindFilter>('all')
 const diagnosticsOpen = ref(false)
 const snapEnabled = ref(true)
 const draggedAssetKey = ref('')
+const drawingRoute = ref(false)
+const draftRoute = ref<SceneRoute | null>(null)
+const routeEditBackup = ref<SceneRoute | null>(null)
+const routeDrawKind = ref<SceneRouteKind>('agv')
 let compileTimer = 0
 let initialized = false
 
@@ -834,6 +1143,9 @@ const filteredAssets = computed(() => {
 const selectedInstance = computed(() =>
   sceneDoc.value.instances.find((item) => item.id === selectedId.value)
 )
+const selectedRoute = computed(() =>
+  sceneDoc.value.routes.find((item) => item.id === selectedRouteId.value)
+)
 const metrics = computed(() => compileResult.value?.metrics)
 const errorCount = computed(
   () => diagnostics.value.filter((item) => item.severity === 'error').length
@@ -874,6 +1186,8 @@ watch(
     if (!canonical) return
     sceneDoc.value = normalizeSceneDocument(canonical)
     selectedId.value = ''
+    selectedRouteId.value = ''
+    cancelRouteDrawing(false)
     selectedSceneDraftId.value = undefined
     compileResult.value = artifact.compile
     diagnostics.value = artifact.compile.diagnostics || []
@@ -911,6 +1225,7 @@ function createDefaultScene(): SceneDocument {
       { key: 'utilities', visible: true }
     ],
     instances: [],
+    routes: [],
     connections: [],
     extensions: {},
     annotations: []
@@ -923,6 +1238,9 @@ function normalizeSceneDocument(canonical: SceneDocument): SceneDocument {
     ...canonical,
     asset_definitions: Array.isArray(canonical.asset_definitions)
       ? canonical.asset_definitions.map((item) => JSON.parse(JSON.stringify(item)))
+      : [],
+    routes: Array.isArray(canonical.routes)
+      ? canonical.routes.map((item) => normalizeSceneRoute(item))
       : [],
     instances: Array.isArray(canonical.instances)
       ? canonical.instances.map((item) => ({
@@ -937,6 +1255,43 @@ function normalizeSceneDocument(canonical: SceneDocument): SceneDocument {
         }))
       : []
   }
+}
+
+function normalizeSceneRoute(input: unknown): SceneRoute {
+  const route = (input || {}) as Record<string, unknown>
+  const kind = ROUTE_KIND_OPTIONS.some((item) => item.value === route.kind)
+    ? (route.kind as SceneRouteKind)
+    : 'material_flow'
+  const defaults = routeOption(kind)
+  return {
+    id: String(route.id || 'route'),
+    name: String(route.name || route.id || '场景路线'),
+    kind,
+    layer_key: String(route.layer_key || defaults.layer),
+    width_mm: Number(route.width_mm || defaults.width),
+    path_mm: Array.isArray(route.path_mm)
+      ? route.path_mm.map((point) => {
+          const value = (point || {}) as Record<string, unknown>
+          return {
+            x: Number(value.x || 0),
+            y: Number(value.y || 0),
+            z: Number(value.z || 0)
+          }
+        })
+      : [],
+    direction:
+      route.direction === 'bidirectional' ? 'bidirectional' : 'forward',
+    speed_mps: Number(route.speed_mps || defaults.speed),
+    color: String(route.color || defaults.color),
+    closed: Boolean(route.closed)
+  }
+}
+
+function routeOption(kind: SceneRouteKind) {
+  return (
+    ROUTE_KIND_OPTIONS.find((item) => item.value === kind) ||
+    ROUTE_KIND_OPTIONS[0]
+  )
 }
 
 async function initialize(): Promise<void> {
@@ -1015,6 +1370,8 @@ async function createScene(): Promise<void> {
   }
   sceneDoc.value = createDefaultScene()
   selectedId.value = ''
+  selectedRouteId.value = ''
+  cancelRouteDrawing(false)
   selectedSceneDraftId.value = undefined
   compileResult.value = null
   diagnostics.value = []
@@ -1047,6 +1404,7 @@ function addAsset(template: LibraryAsset, position?: PwmVec3): void {
     scale: { x: 1, y: 1, z: 1 }
   }
   sceneDoc.value.instances.push(instance)
+  selectedRouteId.value = ''
   selectedId.value = instance.id
   if (compactLayout.value) {
     leftDockOpen.value = false
@@ -1097,6 +1455,310 @@ function openAssetDock(): void {
   libraryTab.value = 'assets'
   leftDockOpen.value = true
   if (compactLayout.value) inspectorOpen.value = false
+}
+
+function toggleRouteDrawing(): void {
+  if (drawingRoute.value) {
+    if ((draftRoute.value?.path_mm.length || 0) >= 2) {
+      finishRouteDrawing()
+    } else {
+      cancelRouteDrawing()
+    }
+    return
+  }
+  startRouteDrawing()
+}
+
+function startRouteDrawing(backup?: SceneRoute): void {
+  if (!backup && !sceneDoc.value.instances.length) return
+  selectedId.value = ''
+  selectedRouteId.value = ''
+  diagnosticsOpen.value = false
+  const kind = backup?.kind || routeDrawKind.value
+  routeDrawKind.value = kind
+  const defaults = routeOption(kind)
+  const base = backup || {
+    id: uniqueRouteId(kind),
+    name: `${routeKindLabel(kind)} ${sceneDoc.value.routes.length + 1}`,
+    kind,
+    layer_key: defaults.layer,
+    width_mm: defaults.width,
+    path_mm: [],
+    direction: 'forward' as const,
+    speed_mps: defaults.speed,
+    color: defaults.color,
+    closed: false
+  }
+  routeEditBackup.value = backup ? JSON.parse(JSON.stringify(backup)) : null
+  draftRoute.value = {
+    ...JSON.parse(JSON.stringify(base)),
+    path_mm: []
+  } as SceneRoute
+  drawingRoute.value = true
+  if (compactLayout.value) {
+    leftDockOpen.value = false
+    inspectorOpen.value = false
+  }
+}
+
+function appendRoutePoint(position: PwmVec3): void {
+  if (!drawingRoute.value || !draftRoute.value) return
+  const point = snapEnabled.value
+    ? {
+        x: Math.round(position.x / 500) * 500,
+        y: Math.round(position.y / 500) * 500,
+        z: 0
+      }
+    : { x: Math.round(position.x), y: Math.round(position.y), z: 0 }
+  draftRoute.value = {
+    ...draftRoute.value,
+    path_mm: [...draftRoute.value.path_mm, point]
+  }
+}
+
+function undoDraftRoutePoint(): void {
+  if (!draftRoute.value?.path_mm.length) return
+  draftRoute.value = {
+    ...draftRoute.value,
+    path_mm: draftRoute.value.path_mm.slice(0, -1)
+  }
+}
+
+function updateDraftRouteKind(kind: SceneRouteKind): void {
+  if (!draftRoute.value) return
+  const defaults = routeOption(kind)
+  draftRoute.value = {
+    ...draftRoute.value,
+    kind,
+    layer_key: defaults.layer,
+    width_mm: defaults.width,
+    speed_mps: defaults.speed,
+    color: defaults.color
+  }
+}
+
+function finishRouteDrawing(): void {
+  if (!draftRoute.value || draftRoute.value.path_mm.length < 2) return
+  const route = JSON.parse(JSON.stringify(draftRoute.value)) as SceneRoute
+  const existingIndex = sceneDoc.value.routes.findIndex(
+    (item) => item.id === route.id
+  )
+  if (existingIndex >= 0) {
+    sceneDoc.value.routes.splice(existingIndex, 1, route)
+  } else {
+    sceneDoc.value.routes.push(route)
+  }
+  draftRoute.value = null
+  routeEditBackup.value = null
+  drawingRoute.value = false
+  selectedRouteId.value = route.id
+  if (compactLayout.value) inspectorOpen.value = true
+  scheduleCompile()
+}
+
+function cancelRouteDrawing(restore = true): void {
+  const backup = routeEditBackup.value
+  draftRoute.value = null
+  routeEditBackup.value = null
+  drawingRoute.value = false
+  if (!restore || !backup) return
+  const exists = sceneDoc.value.routes.some((item) => item.id === backup.id)
+  if (!exists) {
+    sceneDoc.value.routes.push(backup)
+  }
+  selectedRouteId.value = backup.id
+  scheduleCompile()
+}
+
+function selectRoute(routeId: string): void {
+  selectedId.value = ''
+  selectedRouteId.value = routeId
+  if (compactLayout.value) inspectorOpen.value = true
+}
+
+function clearSelection(): void {
+  selectedId.value = ''
+  selectedRouteId.value = ''
+}
+
+function handleSelectedRouteKindChange(kind: SceneRouteKind): void {
+  if (!selectedRoute.value) return
+  const defaults = routeOption(kind)
+  selectedRoute.value.layer_key = defaults.layer
+  selectedRoute.value.width_mm = defaults.width
+  selectedRoute.value.speed_mps = defaults.speed
+  selectedRoute.value.color = defaults.color
+  scheduleCompile()
+}
+
+function addSelectedRoutePoint(): void {
+  if (!selectedRoute.value) return
+  const points = selectedRoute.value.path_mm
+  const last = points[points.length - 1] || { x: 0, y: 0, z: 0 }
+  points.push({
+    x: Math.round((last.x + 2000) / 500) * 500,
+    y: last.y,
+    z: 0
+  })
+  scheduleCompile()
+}
+
+function removeSelectedRoutePoint(index: number): void {
+  if (!selectedRoute.value || selectedRoute.value.path_mm.length <= 2) return
+  selectedRoute.value.path_mm.splice(index, 1)
+  scheduleCompile()
+}
+
+function reverseSelectedRoute(): void {
+  if (!selectedRoute.value) return
+  selectedRoute.value.path_mm.reverse()
+  scheduleCompile()
+}
+
+function toggleSelectedRouteClosed(): void {
+  if (!selectedRoute.value) return
+  selectedRoute.value.closed = !selectedRoute.value.closed
+  scheduleCompile()
+}
+
+async function removeSelectedRoute(): Promise<void> {
+  if (!selectedRoute.value) return
+  const route = selectedRoute.value
+  try {
+    await ElMessageBox.confirm(
+      `确定删除路线“${route.name || route.id}”吗？`,
+      '删除路线',
+      {
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+  } catch {
+    return
+  }
+  sceneDoc.value.routes = sceneDoc.value.routes.filter(
+    (item) => item.id !== route.id
+  )
+  selectedRouteId.value = ''
+  scheduleCompile()
+}
+
+function redrawSelectedRoute(): void {
+  if (!selectedRoute.value) return
+  const backup = JSON.parse(JSON.stringify(selectedRoute.value)) as SceneRoute
+  sceneDoc.value.routes = sceneDoc.value.routes.filter(
+    (item) => item.id !== backup.id
+  )
+  selectedRouteId.value = ''
+  scheduleCompile()
+  startRouteDrawing(backup)
+}
+
+function routeKindLabel(kind: SceneRouteKind): string {
+  return routeOption(kind).label
+}
+
+function uniqueRouteId(kind: SceneRouteKind): string {
+  const existing = new Set(sceneDoc.value.routes.map((item) => item.id))
+  const base = `${kind}_route`
+  if (!existing.has(base)) return base
+  let suffix = 2
+  while (existing.has(`${base}_${suffix}`)) suffix += 1
+  return `${base}_${suffix}`
+}
+
+function applyAutoLayout(strategy: string): void {
+  const instances = sceneDoc.value.instances
+  if (!instances.length) return
+  const footprints = instances.map((instance) => instanceFootprint(instance))
+  const maxLength = Math.max(...footprints.map((item) => item.length), 1000)
+  const maxWidth = Math.max(...footprints.map((item) => item.width), 1000)
+  const spacing = 4000
+  const stepX = maxLength + spacing
+  const stepY = maxWidth + spacing
+  const total = instances.length
+  if (strategy === 'line') {
+    instances.forEach((instance, index) => {
+      instance.position_mm = snapGroundPosition({
+        x: index * stepX,
+        y: 0,
+        z: 0
+      })
+    })
+  } else if (strategy === 'grid') {
+    const columns = Math.max(1, Math.ceil(Math.sqrt(total)))
+    instances.forEach((instance, index) => {
+      instance.position_mm = snapGroundPosition({
+        x: (index % columns) * stepX,
+        y: Math.floor(index / columns) * stepY,
+        z: 0
+      })
+    })
+  } else if (strategy === 'u_shape') {
+    const columns = Math.max(1, Math.ceil(total / 2))
+    instances.forEach((instance, index) => {
+      if (index < columns) {
+        instance.position_mm = snapGroundPosition({ x: index * stepX, y: 0, z: 0 })
+      } else {
+        const column = Math.max(columns - 1 - (index - columns), 0)
+        instance.position_mm = snapGroundPosition({
+          x: column * stepX,
+          y: stepY,
+          z: 0
+        })
+      }
+    })
+  } else {
+    const radius =
+      (Math.max(stepX, stepY) * Math.max(total, 2)) / (2 * Math.PI)
+    instances.forEach((instance, index) => {
+      const angle = (2 * Math.PI * index) / Math.max(total, 1)
+      instance.position_mm = snapGroundPosition({
+        x: radius + radius * Math.cos(angle),
+        y: radius + radius * Math.sin(angle),
+        z: 0
+      })
+    })
+  }
+  scheduleCompile()
+  ElMessage.success('已应用自动布局，可继续拖动微调')
+}
+
+function instanceFootprint(instance: SceneInstance): {
+  length: number
+  width: number
+} {
+  const node = compileResult.value?.layout?.nodes.find(
+    (item) => item.id === instance.id
+  )
+  let maxX = 0
+  let maxY = 0
+  const visit = (primitive: PwmPrimitive) => {
+    if (primitive.children?.length) {
+      primitive.children.forEach(visit)
+      return
+    }
+    if (primitive.size_mm) {
+      maxX = Math.max(maxX, primitive.size_mm.x)
+      maxY = Math.max(maxY, primitive.size_mm.y)
+    }
+    if (primitive.radius_mm) {
+      maxX = Math.max(maxX, primitive.radius_mm * 2)
+      maxY = Math.max(maxY, primitive.radius_mm * 2)
+    }
+    if (primitive.profile_mm?.length) {
+      const xs = primitive.profile_mm.map((point) => point.x)
+      const ys = primitive.profile_mm.map((point) => point.y)
+      maxX = Math.max(maxX, Math.max(...xs) - Math.min(...xs))
+      maxY = Math.max(maxY, Math.max(...ys) - Math.min(...ys))
+    }
+  }
+  node?.manifest.primitives.forEach(visit)
+  return {
+    length: Math.max(maxX, 500),
+    width: Math.max(maxY, 500)
+  }
 }
 
 function ensureEmbeddedAsset(definition: Record<string, unknown>): void {
@@ -1167,6 +1829,7 @@ function scheduleCompile(): void {
 }
 
 function selectInstance(instanceId: string): void {
+  selectedRouteId.value = ''
   selectedId.value = instanceId
   if (instanceId && compactLayout.value) {
     inspectorOpen.value = true
@@ -1190,6 +1853,7 @@ function handleTransform(payload: {
   instance.position_mm = { ...payload.positionMM }
   instance.rotation_euler_deg = { ...payload.rotationEulerDeg }
   instance.scale = { ...payload.scale }
+  selectedRouteId.value = ''
   selectedId.value = payload.instanceId
   scheduleCompile()
 }
@@ -1278,6 +1942,8 @@ async function loadSavedScene(draft: PwmDraft): Promise<void> {
   if (!canonical || canonical.document_type !== 'scene_layout') return
   sceneDoc.value = normalizeSceneDocument(canonical)
   selectedId.value = ''
+  selectedRouteId.value = ''
+  cancelRouteDrawing(false)
   selectedSceneDraftId.value = draft.id
   await compileScene()
 }
@@ -1306,6 +1972,20 @@ function handleViewportResize(): void {
 function handleKeydown(event: KeyboardEvent): void {
   if (isEditableTarget(event.target)) return
   const key = event.key.toLowerCase()
+  if (drawingRoute.value) {
+    if (key === 'l' || key === 'enter') {
+      event.preventDefault()
+      toggleRouteDrawing()
+    } else if (key === 'escape') {
+      cancelRouteDrawing()
+    } else if (key === 'g') {
+      snapEnabled.value = !snapEnabled.value
+    } else if (key === 'backspace' || (event.ctrlKey && key === 'z')) {
+      event.preventDefault()
+      undoDraftRoutePoint()
+    }
+    return
+  }
   if (event.ctrlKey || event.metaKey) {
     if (key === 'd' && selectedId.value) {
       event.preventDefault()
@@ -1321,10 +2001,15 @@ function handleKeydown(event: KeyboardEvent): void {
     transformMode.value = 'scale'
   } else if (key === 'g') {
     snapEnabled.value = !snapEnabled.value
+  } else if (key === 'l') {
+    startRouteDrawing()
   } else if (key === 'f') {
     focusSelection()
   } else if (key === 'delete' || key === 'backspace') {
-    if (selectedId.value) {
+    if (selectedRouteId.value) {
+      event.preventDefault()
+      void removeSelectedRoute()
+    } else if (selectedId.value) {
       event.preventDefault()
       void removeSelected()
     }
@@ -1333,6 +2018,8 @@ function handleKeydown(event: KeyboardEvent): void {
       diagnosticsOpen.value = false
     } else if (selectedId.value) {
       selectedId.value = ''
+    } else if (selectedRouteId.value) {
+      selectedRouteId.value = ''
     } else if (compactLayout.value && inspectorOpen.value) {
       inspectorOpen.value = false
     }
@@ -1849,6 +2536,45 @@ function assetSymbol(category: string): string {
   background: #d97706;
 }
 
+.outliner-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 5px 5px;
+  padding-top: 10px;
+  border-top: 1px solid #e8eef3;
+  color: #7b8a9b;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.outliner-section-title small {
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: #edf2f6;
+  font-size: 9px;
+}
+
+.route-object {
+  align-items: center;
+}
+
+.route-swatch {
+  width: 9px;
+  height: 30px;
+  flex: none;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12);
+}
+
+.route-direction {
+  flex: none;
+  color: #7b8a9b;
+  font-size: 9px;
+}
+
 .viewport-column {
   display: flex;
   min-width: 0;
@@ -1948,6 +2674,15 @@ function assetSymbol(category: string): string {
   cursor: default;
 }
 
+.tool-trigger {
+  display: inline-flex;
+}
+
+.route-tool.active {
+  background: #0f766e;
+  color: #fff;
+}
+
 .toolbar-separator {
   width: 1px;
   height: 20px;
@@ -2009,6 +2744,60 @@ function assetSymbol(category: string): string {
 .viewport-empty :deep(.el-button) {
   margin-top: 4px;
   pointer-events: auto;
+}
+
+.route-draw-bar {
+  position: absolute;
+  z-index: 8;
+  top: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 1px solid #cbd9e4;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 8px 24px rgba(28, 43, 58, 0.16);
+  transform: translateX(-50%);
+}
+
+.route-kind-select {
+  width: 142px;
+}
+
+.route-point-count {
+  color: #526174;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.route-draw-bar button {
+  height: 27px;
+  padding: 0 8px;
+  border: 1px solid #d7e2ea;
+  border-radius: 5px;
+  background: #fff;
+  color: #526174;
+  font-size: 10px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.route-draw-bar button:hover:not(:disabled) {
+  border-color: #9fd3c4;
+  color: #0f766e;
+}
+
+.route-draw-bar button.route-finish {
+  border-color: #0f766e;
+  background: #0f766e;
+  color: #fff;
+}
+
+.route-draw-bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .diagnostics-drawer {
@@ -2383,6 +3172,143 @@ function assetSymbol(category: string): string {
   color: #263445;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+
+.route-param-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.route-param-grid :deep(.el-input-number) {
+  width: 100%;
+}
+
+.route-color-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  border: 1px solid #d9e3eb;
+  border-radius: 5px;
+}
+
+.route-color-field input {
+  width: 30px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.route-color-field code {
+  color: #526174;
+  font-size: 10px;
+}
+
+.waypoint-list {
+  display: grid;
+  gap: 5px;
+}
+
+.waypoint-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.waypoint-index {
+  display: grid;
+  width: 21px;
+  height: 25px;
+  flex: none;
+  place-items: center;
+  border-radius: 4px;
+  background: #edf3f7;
+  color: #64748b;
+  font-size: 9px;
+}
+
+.waypoint-coords {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.waypoint-coords label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid #d9e3eb;
+  border-radius: 4px;
+}
+
+.waypoint-coords .axis {
+  width: 18px;
+  height: 25px;
+}
+
+.waypoint-coords :deep(.el-input-number) {
+  width: calc(100% - 18px);
+}
+
+.waypoint-coords :deep(.el-input__wrapper) {
+  padding: 0 4px;
+  box-shadow: none;
+}
+
+.waypoint-remove {
+  display: grid;
+  width: 24px;
+  height: 25px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+.waypoint-remove:hover:not(:disabled) {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.waypoint-remove:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.route-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.route-actions button {
+  height: 27px;
+  border: 1px solid #d7e2ea;
+  border-radius: 5px;
+  background: #fff;
+  color: #526174;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.route-actions button:hover {
+  border-color: #9fd3c4;
+  color: #0f766e;
+}
+
+.route-actions button.danger {
+  border-color: #fecaca;
+  color: #b91c1c;
 }
 
 @keyframes status-pulse {

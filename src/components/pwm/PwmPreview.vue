@@ -1,5 +1,9 @@
 <template>
-  <div ref="containerRef" class="pwm-preview">
+  <div
+    ref="containerRef"
+    class="pwm-preview"
+    :class="{ 'route-drawing-mode': drawingRoute }"
+  >
     <div v-if="showHud" class="preview-hud">
       <span class="hud-chip hud-chip-primary">Three.js</span>
       <span v-if="manifest" class="hud-chip">{{ manifest.source_version }}</span>
@@ -49,6 +53,7 @@ import type {
   PwmLayoutManifest,
   PwmManifestPort,
   PwmPrimitive,
+  PwmSceneRoute,
   PwmSceneManifest,
   PwmVec3
 } from '../../services/api/pwm'
@@ -64,6 +69,8 @@ const props = withDefaults(
     snapEnabled?: boolean
     hideEmpty?: boolean
     showHud?: boolean
+    drawingRoute?: boolean
+    draftRoute?: PwmSceneRoute | null
   }>(),
   {
     manifest: null,
@@ -74,12 +81,15 @@ const props = withDefaults(
     selectedNodeId: '',
     snapEnabled: true,
     hideEmpty: false,
-    showHud: true
+    showHud: true,
+    drawingRoute: false,
+    draftRoute: null
   }
 )
 
 const emit = defineEmits<{
   select: [primitiveId: string]
+  groundClick: [position: PwmVec3]
   transform: [
     payload: {
       instanceId: string
@@ -122,7 +132,7 @@ onMounted(async () => {
 })
 
 watch(
-  () => [props.manifest, props.layout],
+  () => [props.manifest, props.layout, props.draftRoute],
   () => {
     buildModel()
   },
@@ -140,6 +150,15 @@ watch(
   () => props.snapEnabled,
   () => {
     applyTransformSnap()
+  }
+)
+
+watch(
+  () => props.drawingRoute,
+  (drawing) => {
+    if (drawing) {
+      transformControls?.detach()
+    }
   }
 )
 
@@ -335,6 +354,9 @@ function buildModel(): void {
   clearModel()
   if (props.layout?.nodes?.length) {
     buildLayout(props.layout)
+    if (props.draftRoute && modelGroup) {
+      modelGroup.add(buildRoutes([props.draftRoute]))
+    }
     selectInstance(props.selectedNodeId || keepSelection)
     return
   }
@@ -388,6 +410,9 @@ function buildLayout(layout: PwmLayoutManifest): void {
   if (layout.connections?.length) {
     modelGroup.add(buildConnections(layout))
   }
+  if (layout.routes?.length) {
+    modelGroup.add(buildRoutes(layout.routes))
+  }
   scene.add(modelGroup)
   fitCameraToModel(modelGroup)
 }
@@ -409,6 +434,97 @@ function buildConnections(layout: PwmLayoutManifest): THREE.Group {
     group.add(line)
   }
   return group
+}
+
+function buildRoutes(routes: PwmSceneRoute[]): THREE.Group {
+  const group = new THREE.Group()
+  group.name = 'pwm-routes'
+  for (const route of routes) {
+    const points = route.path_mm.map(factoryToThree)
+    if (points.length < 2) continue
+    const routeGroup = new THREE.Group()
+    routeGroup.name = `route:${route.id}`
+    routeGroup.userData.routeId = route.id
+    const color = new THREE.Color(route.color || routeColor(route.kind))
+    const width = Math.max((route.width_mm || 1000) / 1000, 0.12)
+    const material = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.08,
+      roughness: 0.72,
+      metalness: 0.05,
+      transparent: true,
+      opacity: route.kind === 'pipe' || route.kind === 'cable' ? 0.72 : 0.5,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
+    const segmentCount = route.closed ? points.length : points.length - 1
+    for (let index = 0; index < segmentCount; index += 1) {
+      const start = points[index]
+      const end = points[(index + 1) % points.length]
+      const delta = end.clone().sub(start)
+      const horizontalLength = Math.hypot(delta.x, delta.z)
+      if (horizontalLength < 0.001) continue
+      const elevation = Math.max((start.y + end.y) / 2, 0) + 0.035
+      const segment = new THREE.Mesh(
+        new THREE.BoxGeometry(horizontalLength, 0.035, width),
+        material
+      )
+      segment.position.set(
+        (start.x + end.x) / 2,
+        elevation,
+        (start.z + end.z) / 2
+      )
+      segment.rotation.y = Math.atan2(-delta.z, delta.x)
+      segment.renderOrder = 2
+      routeGroup.add(segment)
+
+      const direction = new THREE.Vector3(delta.x, 0, delta.z).normalize()
+      const arrowLength = Math.min(Math.max(horizontalLength * 0.22, 0.35), 1.2)
+      const arrowPositions =
+        route.direction === 'bidirectional' ? [0.32, 0.68] : [0.58]
+      for (const ratio of arrowPositions) {
+        const arrow = new THREE.ArrowHelper(
+          route.direction === 'bidirectional' && ratio < 0.5
+            ? direction.clone().negate()
+            : direction,
+          start.clone().lerp(end, ratio).setY(elevation + 0.12),
+          arrowLength,
+          color.getHex(),
+          arrowLength * 0.28,
+          arrowLength * 0.18
+        )
+        routeGroup.add(arrow)
+      }
+    }
+    const markerGeometry = new THREE.SphereGeometry(0.085, 12, 8)
+    const markerMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.92
+    })
+    for (const point of points) {
+      const marker = new THREE.Mesh(markerGeometry, markerMaterial)
+      marker.position.copy(point).setY(Math.max(point.y, 0) + 0.09)
+      routeGroup.add(marker)
+    }
+    group.add(routeGroup)
+  }
+  return group
+}
+
+function routeColor(kind: string): string {
+  const colors: Record<string, string> = {
+    agv: '#0f766e',
+    material_flow: '#0f766e',
+    forklift: '#2563eb',
+    conveyor: '#d97706',
+    walkway: '#64748b',
+    pipe: '#0284c7',
+    cable: '#dc2626',
+    safety: '#dc2626'
+  }
+  return colors[kind] || '#0f766e'
 }
 
 function buildPrimitive(
@@ -735,6 +851,13 @@ function handlePointerUp(event: PointerEvent): void {
     Math.abs(event.clientX - pointerDown.x) +
     Math.abs(event.clientY - pointerDown.y)
   if (moved > 5) return
+  if (props.drawingRoute) {
+    const ground = projectScreenToFloor(event.clientX, event.clientY)
+    if (ground) {
+      emit('groundClick', ground)
+    }
+    return
+  }
   pickModel(event)
 }
 
@@ -896,6 +1019,10 @@ function disposeScene(): void {
   width: 100%;
   height: 100%;
   outline: none;
+}
+
+.pwm-preview.route-drawing-mode :deep(canvas) {
+  cursor: crosshair;
 }
 
 .preview-hud {

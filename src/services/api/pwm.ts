@@ -102,6 +102,7 @@ export interface PwmCompileMetrics {
   node_count: number
   port_count: number
   collision_count: number
+  route_count?: number
   primitive_count: number
   material_count: number
   diagnostic_count: number
@@ -126,6 +127,7 @@ export interface PwmLayoutManifest {
   coordinate_system: string
   space_ref: string
   nodes: PwmLayoutNode[]
+  routes?: PwmSceneRoute[]
   connections?: Array<{
     id: string
     kind: string
@@ -136,6 +138,19 @@ export interface PwmLayoutManifest {
   zones?: Array<Record<string, unknown>>
   layers?: Array<Record<string, unknown>>
   view?: Record<string, unknown>
+}
+
+export interface PwmSceneRoute {
+  id: string
+  name?: string
+  kind: string
+  layer_key?: string
+  width_mm: number
+  path_mm: PwmVec3[]
+  direction?: string
+  speed_mps?: number
+  color?: string
+  closed?: boolean
 }
 
 export interface PwmLayoutNode {
