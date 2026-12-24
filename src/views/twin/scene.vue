@@ -221,6 +221,30 @@
             </span>
           </div>
 
+          <div class="view-mode-switch" role="group" aria-label="场景视图">
+            <button
+              type="button"
+              :class="{ active: viewMode === '2d' }"
+              @click="viewMode = '2d'"
+            >
+              2D
+            </button>
+            <button
+              type="button"
+              :class="{ active: viewMode === 'split' }"
+              @click="viewMode = 'split'"
+            >
+              分屏
+            </button>
+            <button
+              type="button"
+              :class="{ active: viewMode === '3d' }"
+              @click="viewMode = '3d'"
+            >
+              3D
+            </button>
+          </div>
+
           <div class="tool-group" aria-label="变换工具">
             <el-tooltip content="移动 (W)" placement="bottom">
               <button
@@ -315,7 +339,7 @@
               <button
                 type="button"
                 class="tool-button"
-                :disabled="!selectedId"
+                :disabled="!selectedId && !selectedRouteId"
                 aria-label="聚焦选中对象"
                 @click="focusSelection"
               >
@@ -364,25 +388,48 @@
 
         <div
           class="viewport-wrap"
+          :class="`view-${viewMode}`"
           @dragover.prevent
           @drop.prevent="handleStageDrop"
         >
-          <PwmPreview
-            ref="previewRef"
-            :layout="compileResult?.layout"
-            :loading="compiling"
-            editable
-            :transform-mode="transformMode"
-            :selected-node-id="selectedId"
-            :snap-enabled="snapEnabled"
-            :hide-empty="!sceneDoc.instances.length"
-            :show-hud="false"
-            :drawing-route="drawingRoute"
-            :draft-route="draftRoute"
-            @select="handleSelectInstance"
-            @ground-click="appendRoutePoint"
-            @transform="handleTransform"
-          />
+          <div class="viewport-pane plan-pane">
+            <ScenePlan2D
+              ref="planRef"
+              :instances="planInstances"
+              :routes="sceneDoc.routes"
+              :selected-id="selectedId"
+              :selected-route-id="selectedRouteId"
+              :snap-enabled="snapEnabled"
+              :drawing-route="drawingRoute"
+              :draft-route="draftRoute"
+              @select-instance="selectInstance"
+              @select-route="selectRoute"
+              @clear-selection="clearSelection"
+              @ground-click="appendRoutePoint"
+              @move-instance="handlePlanMoveInstance"
+              @move-route-point="handlePlanMoveRoutePoint"
+              @move-draft-route-point="handlePlanMoveDraftRoutePoint"
+            />
+          </div>
+
+          <div class="viewport-pane three-pane">
+            <PwmPreview
+              ref="previewRef"
+              :layout="compileResult?.layout"
+              :loading="compiling"
+              editable
+              :transform-mode="transformMode"
+              :selected-node-id="selectedId"
+              :snap-enabled="snapEnabled"
+              :hide-empty="!sceneDoc.instances.length"
+              :show-hud="false"
+              :drawing-route="drawingRoute"
+              :draft-route="draftRoute"
+              @select="handleSelectInstance"
+              @ground-click="appendRoutePoint"
+              @transform="handleTransform"
+            />
+          </div>
 
           <div v-if="drawingRoute && draftRoute" class="route-draw-bar">
             <span
@@ -935,6 +982,7 @@ import {
 } from '@element-plus/icons-vue'
 import PageHeader from '../../components/PageHeader.vue'
 import PwmPreview from '../../components/pwm/PwmPreview.vue'
+import ScenePlan2D from '../../components/pwm/ScenePlan2D.vue'
 import pwmApi from '../../services/api/pwm'
 import type {
   PwmCatalog,
@@ -1052,10 +1100,12 @@ const selectedSceneDraftId = ref<number>()
 const transformMode = ref<'translate' | 'rotate' | 'scale'>('translate')
 const sceneDoc = ref<SceneDocument>(createDefaultScene())
 const previewRef = ref<InstanceType<typeof PwmPreview> | null>(null)
+const planRef = ref<InstanceType<typeof ScenePlan2D> | null>(null)
+const viewMode = ref<'2d' | 'split' | '3d'>('split')
 const compactLayout = ref(
   typeof window !== 'undefined' && window.innerWidth <= 1280
 )
-const leftDockOpen = ref(true)
+const leftDockOpen = ref(!compactLayout.value)
 const inspectorOpen = ref(!compactLayout.value)
 const libraryTab = ref<LibraryTab>('assets')
 const assetSearch = ref('')
@@ -1145,6 +1195,22 @@ const selectedInstance = computed(() =>
 )
 const selectedRoute = computed(() =>
   sceneDoc.value.routes.find((item) => item.id === selectedRouteId.value)
+)
+const planInstances = computed(() =>
+  sceneDoc.value.instances.map((instance) => {
+    const footprint = instanceFootprint(instance)
+    return {
+      id: instance.id,
+      title: instanceTitle(instance),
+      symbol: assetSymbol(assetCategory(instance.asset_ref)),
+      layer_key: instance.layer_key,
+      position_mm: instance.position_mm,
+      rotation_euler_deg: instance.rotation_euler_deg,
+      scale: instance.scale,
+      length_mm: footprint.length,
+      width_mm: footprint.width
+    }
+  })
 )
 const metrics = computed(() => compileResult.value?.metrics)
 const errorCount = computed(
@@ -1444,10 +1510,10 @@ function handleStageDrop(event: DragEvent): void {
   const asset = templates.value.find((item) => item.key === key)
   draggedAssetKey.value = ''
   if (!asset) return
-  const position = previewRef.value?.projectScreenToFloor(
-    event.clientX,
-    event.clientY
-  )
+  const target = event.target as HTMLElement | null
+  const position = target?.closest('.plan-pane')
+    ? planRef.value?.projectClientToWorld(event.clientX, event.clientY)
+    : previewRef.value?.projectScreenToFloor(event.clientX, event.clientY)
   addAsset(asset, position || undefined)
 }
 
@@ -1858,6 +1924,48 @@ function handleTransform(payload: {
   scheduleCompile()
 }
 
+function handlePlanMoveInstance(payload: { id: string; x: number; y: number }): void {
+  const instance = sceneDoc.value.instances.find((item) => item.id === payload.id)
+  if (!instance) return
+  instance.position_mm = { x: payload.x, y: payload.y, z: 0 }
+  selectedRouteId.value = ''
+  selectedId.value = payload.id
+  scheduleCompile()
+}
+
+function handlePlanMoveRoutePoint(payload: {
+  routeId: string
+  index: number
+  x: number
+  y: number
+}): void {
+  const route = sceneDoc.value.routes.find((item) => item.id === payload.routeId)
+  const point = route?.path_mm[payload.index]
+  if (!route || !point) return
+  point.x = payload.x
+  point.y = payload.y
+  point.z = 0
+  selectedId.value = ''
+  selectedRouteId.value = route.id
+  scheduleCompile()
+}
+
+function handlePlanMoveDraftRoutePoint(payload: {
+  index: number
+  x: number
+  y: number
+}): void {
+  if (!draftRoute.value) return
+  draftRoute.value = {
+    ...draftRoute.value,
+    path_mm: draftRoute.value.path_mm.map((point, index) =>
+      index === payload.index
+        ? { x: payload.x, y: payload.y, z: 0 }
+        : point
+    )
+  }
+}
+
 function rotateSelected(delta: number): void {
   if (!selectedInstance.value) return
   selectedInstance.value.rotation_euler_deg.z += delta
@@ -1949,11 +2057,21 @@ async function loadSavedScene(draft: PwmDraft): Promise<void> {
 }
 
 function focusSelection(): void {
-  previewRef.value?.focusSelected()
+  if (viewMode.value !== '3d') {
+    planRef.value?.focusSelection()
+  }
+  if (viewMode.value !== '2d') {
+    previewRef.value?.focusSelected()
+  }
 }
 
 function resetView(): void {
-  previewRef.value?.resetView()
+  if (viewMode.value !== '3d') {
+    planRef.value?.fitView()
+  }
+  if (viewMode.value !== '2d') {
+    previewRef.value?.resetView()
+  }
 }
 
 function handleViewportResize(): void {
@@ -1961,7 +2079,7 @@ function handleViewportResize(): void {
   if (compact === compactLayout.value) return
   compactLayout.value = compact
   if (compact) {
-    leftDockOpen.value = true
+    leftDockOpen.value = false
     inspectorOpen.value = false
   } else {
     leftDockOpen.value = true
@@ -2647,6 +2765,41 @@ function assetSymbol(category: string): string {
   gap: 2px;
 }
 
+.view-mode-switch {
+  display: flex;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid #d7e2ea;
+  border-radius: 6px;
+  background: #f5f8fa;
+}
+
+.view-mode-switch button {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-right: 1px solid #dfe7ee;
+  background: transparent;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.view-mode-switch button:last-child {
+  border-right: 0;
+}
+
+.view-mode-switch button:hover {
+  color: #0f766e;
+}
+
+.view-mode-switch button.active {
+  background: #0f766e;
+  color: #fff;
+}
+
 .tool-button {
   display: grid;
   width: 30px;
@@ -2696,9 +2849,31 @@ function assetSymbol(category: string): string {
 
 .viewport-wrap {
   position: relative;
+  display: grid;
   min-height: 0;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
+}
+
+.viewport-wrap.view-split {
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+}
+
+.viewport-wrap.view-2d .three-pane,
+.viewport-wrap.view-3d .plan-pane {
+  display: none;
+}
+
+.viewport-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.viewport-wrap.view-split .plan-pane {
+  border-right: 1px solid #d5e0e9;
 }
 
 .viewport-wrap :deep(.pwm-preview) {
@@ -3401,6 +3576,16 @@ function assetSymbol(category: string): string {
 
   .status-right .selected-status {
     display: none;
+  }
+
+  .viewport-wrap.view-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .viewport-wrap.view-split .plan-pane {
+    border-right: 0;
+    border-bottom: 1px solid #d5e0e9;
   }
 }
 </style>

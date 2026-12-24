@@ -58,6 +58,7 @@ declare module '@vue/runtime-core' {
     Righter: typeof import('./src/components/righter.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    ScenePlan2D: typeof import('./src/components/pwm/ScenePlan2D.vue')['default']
     TelemetryTrend: typeof import('./src/components/TelemetryTrend.vue')['default']
   }
   export interface ComponentCustomProperties {
